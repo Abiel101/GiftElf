@@ -13,9 +13,9 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-import type { AppTheme, AvatarIcon, TreeTheme } from "@/lib/database.types"
+import type { AppTheme, OrnamentIcon, TreeTheme } from "@/lib/database.types"
 
-export const ORNAMENT_ICONS: Record<AvatarIcon, LucideIcon> = {
+export const ORNAMENT_ICONS: Record<OrnamentIcon, LucideIcon> = {
   gift: Gift,
   bell: Bell,
   "candy-cane": CandyCane,
