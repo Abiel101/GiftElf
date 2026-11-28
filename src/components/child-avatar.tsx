@@ -1,18 +1,43 @@
 import type { LucideProps } from "lucide-react"
 
 import { ORNAMENT_ICONS } from "@/lib/tree-theme"
-import type { AvatarIcon, ChildIcon } from "@/lib/database.types"
+import type {
+  AvatarIcon,
+  BasePixelIcon,
+  ChildIcon,
+  GenderedPixelIcon,
+  PixelIcon,
+} from "@/lib/database.types"
 
-export const CHILD_ICONS: { value: ChildIcon; label: string }[] = [
+type Option<T> = { value: T; label: string }
+
+export const HOLIDAY_CHARACTERS: Option<BasePixelIcon>[] = [
   { value: "gingerbread-boy", label: "Gingerbread boy" },
   { value: "gingerbread-girl", label: "Gingerbread girl" },
   { value: "snowman", label: "Snowman" },
   { value: "reindeer", label: "Reindeer" },
   { value: "elf", label: "Elf" },
-  { value: "penguin", label: "Penguin" },
-  { value: "bear", label: "Bear" },
   { value: "angel", label: "Angel" },
   { value: "nutcracker", label: "Nutcracker" },
+  { value: "grinch", label: "Grinch" },
+]
+
+export const ANIMAL_CHARACTERS: Option<BasePixelIcon>[] = [
+  { value: "dog", label: "Dog" },
+  { value: "cat", label: "Cat" },
+  { value: "mouse", label: "Mouse" },
+  { value: "fox", label: "Fox" },
+  { value: "owl", label: "Owl" },
+  { value: "panda", label: "Panda" },
+  { value: "bunny", label: "Bunny" },
+  { value: "frog", label: "Frog" },
+  { value: "penguin", label: "Penguin" },
+  { value: "bear", label: "Bear" },
+]
+
+export const PEOPLE_CHARACTERS: Option<GenderedPixelIcon>[] = [
+  { value: "student", label: "Student" },
+  { value: "college-student", label: "College student" },
   { value: "baker", label: "Baker" },
   { value: "engineer", label: "Engineer" },
   { value: "computer-engineer", label: "Computer engineer" },
@@ -20,16 +45,52 @@ export const CHILD_ICONS: { value: ChildIcon; label: string }[] = [
   { value: "mechanic", label: "Mechanic" },
   { value: "scientist", label: "Scientist" },
   { value: "astronaut", label: "Astronaut" },
+  { value: "firefighter", label: "Firefighter" },
 ]
 
-export function isPixelIcon(icon: string): icon is ChildIcon {
+export const CHILD_ICONS: Option<PixelIcon>[] = [
+  ...HOLIDAY_CHARACTERS,
+  ...ANIMAL_CHARACTERS,
+  ...PEOPLE_CHARACTERS.flatMap((option) => [
+    option,
+    {
+      value: `${option.value}-f` as PixelIcon,
+      label: `${option.label} (female)`,
+    },
+  ]),
+]
+
+export function isPixelIcon(icon: string): icon is PixelIcon {
   return CHILD_ICONS.some((option) => option.value === icon)
 }
 
-const SPRITES: Record<
-  ChildIcon,
-  { rows: string[]; palette: Record<string, string> }
-> = {
+export function isFemaleIcon(icon: string) {
+  return icon.endsWith("-f")
+}
+
+type Sprite = { rows: string[]; palette: Record<string, string> }
+
+// Adds long hair (and a bow) around the face of a male sprite.
+function femaleVariant(sprite: Sprite): Sprite {
+  const grid = sprite.rows.map((row) => Array.from(row))
+  const first = grid.findIndex((row) => row.includes("s"))
+  let last = first
+  while (last + 1 < grid.length && grid[last + 1].includes("s")) last++
+  for (let y = first; y <= Math.min(last + 2, grid.length - 1); y++) {
+    const cells = grid[y]
+    const left = cells.findIndex((cell) => cell !== ".")
+    const right =
+      cells.length - 1 - [...cells].reverse().findIndex((cell) => cell !== ".")
+    if (left > 0) cells[left - 1] = "Q"
+    if (right < cells.length - 1) cells[right + 1] = y === first ? "P" : "Q"
+  }
+  return {
+    palette: { ...sprite.palette, Q: "#7a4a24", P: "#ff6fa5" },
+    rows: grid.map((row) => row.join("")),
+  }
+}
+
+const SPRITES: Record<BasePixelIcon, Sprite> = {
   "gingerbread-boy": {
     palette: { b: "#a8602b", w: "#ffffff", d: "#4a2a12", r: "#e63946" },
     rows: [
@@ -406,6 +467,262 @@ const SPRITES: Record<
       "..gg...gg..",
     ],
   },
+  student: {
+    palette: {
+      h: "#4a2a12",
+      s: "#f2c9a0",
+      k: "#222222",
+      b: "#4f8cff",
+      r: "#e63946",
+      n: "#1d3557",
+    },
+    rows: [
+      "...hhhhh...",
+      "..hhhhhhh..",
+      "..hsssssh..",
+      "..sksssks..",
+      "..sssssss..",
+      "...sssss...",
+      "..bbbbbbb..",
+      ".bbbbbbbbb.",
+      ".bbrrrrrbb.",
+      ".bbrrrrrbb.",
+      "..bbbbbbb..",
+      "..nn...nn..",
+      "..nn...nn..",
+    ],
+  },
+  "college-student": {
+    palette: {
+      g: "#2b2b2b",
+      y: "#ffd84d",
+      h: "#4a2a12",
+      s: "#f2c9a0",
+      k: "#222222",
+      m: "#9b2335",
+      w: "#ffffff",
+      n: "#1d3557",
+    },
+    rows: [
+      ".ggggggggg.",
+      "ggggggggggg",
+      "y.hhhhhhh..",
+      "y.sksssks..",
+      "..sssssss..",
+      "...sssss...",
+      "..mmmmmmm..",
+      ".mmmmmmmmm.",
+      ".mmmwwwmmm.",
+      ".mmmmmmmmm.",
+      "..mmmmmmm..",
+      "..nn...nn..",
+      "..nn...nn..",
+    ],
+  },
+  firefighter: {
+    palette: {
+      r: "#d62828",
+      y: "#ffd84d",
+      s: "#f2c9a0",
+      k: "#222222",
+      d: "#3b3b3b",
+    },
+    rows: [
+      "...rrrrr...",
+      "..rrryrrr..",
+      ".rrrrrrrrr.",
+      "..sssssss..",
+      "..sksssks..",
+      "..sssssss..",
+      "...sssss...",
+      "..rrrrrrr..",
+      ".rrryyyrrr.",
+      ".rrrrrrrrr.",
+      ".rryyyyyrr.",
+      "..rrrrrrr..",
+      "..dd...dd..",
+      "..dd...dd..",
+    ],
+  },
+  grinch: {
+    palette: {
+      w: "#ffffff",
+      r: "#e63946",
+      g: "#7cc242",
+      y: "#ffd84d",
+      k: "#222222",
+    },
+    rows: [
+      "........w..",
+      ".....rrrrw.",
+      "...rrrrrr..",
+      "..wwwwwwww.",
+      "..ggggggg..",
+      "..gyrgyrg..",
+      "..ggggggg..",
+      "...gkkkg...",
+      "...ggggg...",
+      "..ggggggg..",
+      ".gggwwwggg.",
+      ".gggwwwggg.",
+      "..ggg.ggg..",
+      "..ggg.ggg..",
+    ],
+  },
+  dog: {
+    palette: {
+      b: "#c68642",
+      d: "#7a4a1e",
+      w: "#ffffff",
+      k: "#222222",
+      p: "#ff8fa3",
+    },
+    rows: [
+      "...........",
+      "dd.......dd",
+      "ddbbbbbbbdd",
+      "ddbbbbbbbdd",
+      "ddbkbbbkbdd",
+      "ddbbbbbbbdd",
+      ".bbbwwwbbb.",
+      ".bbwwkwwbb.",
+      "..bbwpwbb..",
+      "...bbbbb...",
+      "..bbbbbbb..",
+      ".bbbbbbbbb.",
+      "..bb...bb..",
+    ],
+  },
+  cat: {
+    palette: {
+      o: "#f0a04b",
+      d: "#c77a2b",
+      p: "#ff8fa3",
+      g: "#3db58a",
+      w: "#ffffff",
+    },
+    rows: [
+      "oo.......oo",
+      "opo.....opo",
+      "ooooooooooo",
+      "oogooooogoo",
+      "ooooooooooo",
+      "oooowpwoooo",
+      ".ooooooooo.",
+      "..ooooooo..",
+      ".ooodddooo.",
+      ".ooooooooo.",
+      "..oo...oo..",
+    ],
+  },
+  mouse: {
+    palette: { g: "#a0a4ab", p: "#ff9fb2", k: "#222222", w: "#ffffff" },
+    rows: [
+      ".ggg...ggg.",
+      "gpppg.gpppg",
+      "gpppgggpppg",
+      ".ggggggggg.",
+      ".ggkgggkgg.",
+      ".ggggggggg.",
+      "..gggpggg..",
+      "...ggggg...",
+      "..ggggggg..",
+      ".gggwwwggg.",
+      ".ggggggggg.",
+      "..gg...gg..",
+    ],
+  },
+  fox: {
+    palette: { o: "#e8772e", w: "#ffffff", k: "#222222" },
+    rows: [
+      "oo.......oo",
+      "ooo.....ooo",
+      "ooooooooooo",
+      "ookoooookoo",
+      "owwooooowwo",
+      ".wwwwkwwww.",
+      "..wwwwwww..",
+      "...wwwww...",
+      "..ooooooo..",
+      ".ooooooooo.",
+      ".ooowwwooo.",
+      "..oo...oo..",
+    ],
+  },
+  owl: {
+    palette: {
+      b: "#8a5a2b",
+      t: "#d9a066",
+      w: "#ffffff",
+      y: "#ffc94d",
+      k: "#222222",
+    },
+    rows: [
+      "bb.......bb",
+      "bbbbbbbbbbb",
+      "bwwwbbbwwwb",
+      "bwkwbbbwkwb",
+      "bwwwbbbwwwb",
+      "bbbbbybbbbb",
+      "bbtttttttbb",
+      "bbtbtbtbtbb",
+      "bbtttttttbb",
+      ".bbtttttbb.",
+      "..bbbbbbb..",
+      "..yy...yy..",
+    ],
+  },
+  panda: {
+    palette: { w: "#ffffff", k: "#222222" },
+    rows: [
+      "kk.......kk",
+      "kkk.....kkk",
+      ".wwwwwwwww.",
+      "wwkkwwwkkww",
+      "wwkkwwwkkww",
+      "wwwwwkwwwww",
+      ".wwwwwwwww.",
+      "..wwwwwww..",
+      ".kkwwwwwkk.",
+      ".kkwwwwwkk.",
+      "..wwwwwww..",
+      "..kk...kk..",
+    ],
+  },
+  bunny: {
+    palette: { w: "#f4f4f4", p: "#ffb3c6", k: "#222222" },
+    rows: [
+      "..ww...ww..",
+      "..wpw.wpw..",
+      "..wpw.wpw..",
+      "..wpw.wpw..",
+      ".wwwwwwwww.",
+      ".wkwwwwwkw.",
+      ".wwwwpwwww.",
+      "..wwwwwww..",
+      "...wwwww...",
+      "..wwwwwww..",
+      ".wwwwwwwww.",
+      "..ww...ww..",
+    ],
+  },
+  frog: {
+    palette: { g: "#4caf50", d: "#2e7d32", w: "#ffffff", k: "#222222" },
+    rows: [
+      ".www...www.",
+      ".wkw...wkw.",
+      "ggggggggggg",
+      "ggggdgdgggg",
+      "ggggggggggg",
+      "gkgggggggkg",
+      ".gkkkkkkkg.",
+      "..ggggggg..",
+      ".ggggggggg.",
+      ".gggwwwggg.",
+      ".gggwwwggg.",
+      "ggg.....ggg",
+    ],
+  },
 }
 
 export function ChildAvatar({
@@ -415,7 +732,9 @@ export function ChildAvatar({
   icon: ChildIcon
   className?: string
 }) {
-  const sprite = SPRITES[icon] ?? SPRITES["gingerbread-boy"]
+  const sprite = isFemaleIcon(icon)
+    ? femaleVariant(SPRITES[icon.slice(0, -2) as BasePixelIcon])
+    : (SPRITES[icon as BasePixelIcon] ?? SPRITES["gingerbread-boy"])
   const width = Math.max(...sprite.rows.map((row) => row.length))
   return (
     <svg

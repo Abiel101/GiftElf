@@ -21,16 +21,9 @@ export type OrnamentIcon =
   | "heart"
   | "star"
 
-export type PixelIcon =
-  | "gingerbread-boy"
-  | "gingerbread-girl"
-  | "snowman"
-  | "reindeer"
-  | "elf"
-  | "penguin"
-  | "bear"
-  | "angel"
-  | "nutcracker"
+export type GenderedPixelIcon =
+  | "student"
+  | "college-student"
   | "baker"
   | "engineer"
   | "computer-engineer"
@@ -38,6 +31,29 @@ export type PixelIcon =
   | "mechanic"
   | "scientist"
   | "astronaut"
+  | "firefighter"
+export type BasePixelIcon =
+  | "gingerbread-boy"
+  | "gingerbread-girl"
+  | "snowman"
+  | "reindeer"
+  | "elf"
+  | "angel"
+  | "nutcracker"
+  | "grinch"
+  | "penguin"
+  | "bear"
+  | "dog"
+  | "cat"
+  | "mouse"
+  | "fox"
+  | "owl"
+  | "panda"
+  | "bunny"
+  | "frog"
+  | GenderedPixelIcon
+// "-f" marks the female version of a gendered character.
+export type PixelIcon = BasePixelIcon | `${GenderedPixelIcon}-f`
 export type ChildIcon = PixelIcon
 export type AvatarIcon = OrnamentIcon | PixelIcon
 

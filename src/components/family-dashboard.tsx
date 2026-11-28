@@ -30,9 +30,9 @@ import { QRCodeSVG } from "qrcode.react"
 import { NavLink, useLocation, useNavigate, useParams } from "react-router-dom"
 import type { User } from "@supabase/supabase-js"
 
+import { AvatarPicker } from "@/components/avatar-picker"
 import {
   AvatarGlyph,
-  CHILD_ICONS,
   ChildAvatar,
   isPixelIcon,
 } from "@/components/child-avatar"
@@ -54,6 +54,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type {
   AppTheme,
   AvatarIcon,
+  ChildIcon,
   Database,
   TreeTheme,
 } from "@/lib/database.types"
@@ -62,7 +63,6 @@ import {
   customAppColors,
   customTreePalette,
   ORNAMENT_COLORS,
-  ORNAMENT_ICONS,
   randomTreeColors,
   TREE_THEMES,
   type CustomThemeColors,
@@ -2892,35 +2892,12 @@ export function FamilyDashboard({
                       <p className="text-sm font-semibold text-lighter-black">
                         Your ornament or pixel character
                       </p>
-                      <div className="flex flex-wrap gap-2">
-                        {(
-                          [
-                            ...Object.keys(ORNAMENT_ICONS),
-                            ...CHILD_ICONS.map((option) => option.value),
-                          ] as AvatarIcon[]
-                        ).map((key) => {
-                          return (
-                            <button
-                              aria-label={`Ornament icon ${key}`}
-                              aria-pressed={avatarIcon === key}
-                              className={`flex size-10 items-center justify-center rounded-lg border ${avatarIcon === key ? "border-accent-red ring-2 ring-accent-red/30" : "border-border"}`}
-                              key={key}
-                              onClick={() => setAvatarIcon(key)}
-                              style={{ backgroundColor: avatarColor }}
-                              type="button"
-                            >
-                              <AvatarGlyph
-                                className={
-                                  isPixelIcon(key)
-                                    ? "size-7"
-                                    : "size-5 text-white"
-                                }
-                                icon={key}
-                              />
-                            </button>
-                          )
-                        })}
-                      </div>
+                      <AvatarPicker
+                        color={avatarColor}
+                        includeIcons
+                        onChange={setAvatarIcon}
+                        value={avatarIcon}
+                      />
                       <div className="flex flex-wrap gap-2">
                         {ORNAMENT_COLORS.map((color) => (
                           <button
@@ -3067,33 +3044,16 @@ export function FamilyDashboard({
                                 </h3>
                                 {
                                   <div className="space-y-3">
-                                    <div className="flex flex-wrap gap-2">
-                                      {CHILD_ICONS.map((option) => (
-                                        <button
-                                          aria-label={option.label}
-                                          aria-pressed={
-                                            child.avatar_icon === option.value
-                                          }
-                                          className={`flex size-14 items-center justify-center rounded-lg border ${child.avatar_icon === option.value ? "border-accent-red ring-2 ring-accent-red/30" : "border-border"}`}
-                                          disabled={pendingId === child.id}
-                                          key={option.value}
-                                          onClick={() =>
-                                            void updateChild(child, {
-                                              avatar_icon: option.value,
-                                            })
-                                          }
-                                          style={{
-                                            backgroundColor: child.avatar_color,
-                                          }}
-                                          type="button"
-                                        >
-                                          <ChildAvatar
-                                            className="size-9"
-                                            icon={option.value}
-                                          />
-                                        </button>
-                                      ))}
-                                    </div>
+                                    <AvatarPicker
+                                      color={child.avatar_color}
+                                      disabled={pendingId === child.id}
+                                      onChange={(icon) =>
+                                        void updateChild(child, {
+                                          avatar_icon: icon as ChildIcon,
+                                        })
+                                      }
+                                      value={child.avatar_icon}
+                                    />
                                     <div className="flex flex-wrap gap-2">
                                       {ORNAMENT_COLORS.map((color) => (
                                         <button
@@ -3249,19 +3209,42 @@ export function FamilyDashboard({
                   </div>
                 </TabsContent>
                 <TabsContent value="family-fun">
-                  <div className="space-y-3">
-                    <h3 className="text-sm font-semibold text-lighter-black">
-                      Family fun · coming soon
-                    </h3>
-                    <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                      <li>
-                        Build a custom pixel character for you and each child.
-                      </li>
-                      <li>Play games and do activities together to earn XP.</li>
-                      <li>
-                        Take and share family photos to bring everyone closer.
-                      </li>
-                    </ul>
+                  <div className="space-y-5">
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-semibold text-lighter-black">
+                        Tree style
+                      </legend>
+                      <p className="text-sm text-muted-foreground">
+                        Soon you&apos;ll be able to swap the Christmas tree for
+                        something else.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button aria-pressed="true" size="sm" type="button">
+                          Christmas tree
+                        </Button>
+                        <Button
+                          disabled
+                          size="sm"
+                          type="button"
+                          variant="outline"
+                        >
+                          More styles · coming soon
+                        </Button>
+                      </div>
+                    </fieldset>
+                    <div className="space-y-2">
+                      <h3 className="text-sm font-semibold text-lighter-black">
+                        Coming soon
+                      </h3>
+                      <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                        <li>
+                          Play games and do activities together to earn XP.
+                        </li>
+                        <li>
+                          Take and share family photos to bring everyone closer.
+                        </li>
+                      </ul>
+                    </div>
                   </div>
                 </TabsContent>
               </Tabs>
