@@ -310,19 +310,27 @@ body:has(.intro-overlay) {
   --ring: var(--app-accent);
   --primary: #c52d3a;
   --primary-foreground: #ffffff;
-  background: linear-gradient(
-    to bottom,
-    var(--app-from) 0%,
-    var(--app-via) 58%,
-    var(--app-to) 100%
-  );
-  background-attachment: fixed;
+  background: var(--app-to);
   color: var(--app-fg);
   transition:
     --app-from 300ms ease,
     --app-via 300ms ease,
     --app-to 300ms ease,
     color 300ms ease;
+}
+
+.app-background::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--app-from) 0%,
+    var(--app-via) 58%,
+    var(--app-to) 100%
+  );
 }
 
 html[data-app-theme="tokyo-night"] .app-background {

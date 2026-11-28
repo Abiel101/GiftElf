@@ -386,27 +386,6 @@ export function WishList({
 
   return (
     <div className="space-y-4">
-      {own && selectedList && (
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void createList(listName)
-          }}
-        >
-          <Input
-            aria-label="New list name"
-            className="max-w-xs rounded-lg"
-            maxLength={100}
-            onChange={(event) => setListName(event.target.value)}
-            placeholder="Name a new list"
-            value={listName}
-          />
-          <Button disabled={busy} type="submit">
-            <Plus aria-hidden="true" /> Create list
-          </Button>
-        </form>
-      )}
       {!selectedList ? (
         <div className="space-y-3 rounded-xl bg-muted p-5">
           <p className="text-sm text-muted-foreground">
@@ -427,12 +406,10 @@ export function WishList({
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="text-sm font-semibold" htmlFor="wish-list-select">
-              List
-            </label>
             <select
+              aria-label="List"
               id="wish-list-select"
-              className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
+              className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-white px-3 text-sm sm:flex-none"
               value={selectedList.id}
               onChange={(event) => {
                 setListId(event.target.value)
@@ -447,72 +424,102 @@ export function WishList({
                 </option>
               ))}
             </select>
+            {own && (
+              <Button
+                onClick={() => {
+                  setEditingId(null)
+                  setForm(blankGift)
+                  setFormOpen(true)
+                }}
+                type="button"
+              >
+                <Plus aria-hidden="true" /> Add item
+              </Button>
+            )}
             <Input
               aria-label="Search items"
-              className="max-w-xs rounded-lg"
+              className="w-full rounded-lg sm:max-w-xs sm:flex-1"
               placeholder="Search items..."
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
-            <select
-              aria-label="Filter by category"
-              className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
-              value={categoryFilter}
-              onChange={(event) => setCategoryFilter(event.target.value)}
-            >
-              <option value="all">All categories</option>
-              {categories.map((category) => (
-                <option key={category.value} value={category.value}>
-                  {category.label}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Filter by price"
-              className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
-              value={priceFilter}
-              onChange={(event) => setPriceFilter(event.target.value)}
-            >
-              <option value="all">All prices</option>
-              <option value="under25">Under $25</option>
-              <option value="25to50">$25–50</option>
-              <option value="50to100">$50–100</option>
-              <option value="100plus">$100+</option>
-            </select>
-            {own && (
-              <>
-                <Button
-                  onClick={() => {
-                    setEditingId(null)
-                    setForm(blankGift)
-                    setFormOpen(true)
-                  }}
-                  type="button"
-                >
-                  <Plus aria-hidden="true" /> Add item
-                </Button>
-                <Button
-                  disabled={busy || selectedItems.length === 0}
-                  onClick={() => void deleteSelected()}
-                  type="button"
-                  variant="outline"
-                >
-                  <Trash2 aria-hidden="true" /> Delete selected (
-                  {selectedItems.length})
-                </Button>
-                {!childId && (
+          </div>
+          <details className="group rounded-xl bg-muted/60 px-3 py-2">
+            <summary className="cursor-pointer text-sm font-semibold">
+              Filters &amp; list options
+            </summary>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filter by category"
+                className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
+                value={categoryFilter}
+                onChange={(event) => setCategoryFilter(event.target.value)}
+              >
+                <option value="all">All categories</option>
+                {categories.map((category) => (
+                  <option key={category.value} value={category.value}>
+                    {category.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter by price"
+                className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
+                value={priceFilter}
+                onChange={(event) => setPriceFilter(event.target.value)}
+              >
+                <option value="all">All prices</option>
+                <option value="under25">Under $25</option>
+                <option value="25to50">$25–50</option>
+                <option value="50to100">$50–100</option>
+                <option value="100plus">$100+</option>
+              </select>
+              {own && (
+                <>
                   <Button
-                    disabled={busy}
-                    onClick={() => void importOriginalList()}
+                    disabled={busy || selectedItems.length === 0}
+                    onClick={() => void deleteSelected()}
                     type="button"
                     variant="outline"
                   >
-                    Import original list
+                    <Trash2 aria-hidden="true" /> Delete selected (
+                    {selectedItems.length})
                   </Button>
-                )}
-              </>
+                  {!childId && (
+                    <Button
+                      disabled={busy}
+                      onClick={() => void importOriginalList()}
+                      type="button"
+                      variant="outline"
+                    >
+                      Import original list
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+            {own && (
+              <form
+                className="mt-3 flex flex-wrap gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void createList(listName)
+                }}
+              >
+                <Input
+                  aria-label="New list name"
+                  className="max-w-xs rounded-lg"
+                  maxLength={100}
+                  onChange={(event) => setListName(event.target.value)}
+                  placeholder="Name a new list"
+                  value={listName}
+                />
+                <Button disabled={busy} type="submit">
+                  <Plus aria-hidden="true" /> Create list
+                </Button>
+              </form>
             )}
-          </div>
+          </details>
           {own && formOpen && (
             <form
               className="grid gap-3 rounded-xl bg-muted p-4 sm:grid-cols-2"
@@ -628,7 +635,14 @@ export function WishList({
                   )}
                   {table.getHeaderGroups().flatMap((group) =>
                     group.headers.map((header) => (
-                      <TableHead key={header.id}>
+                      <TableHead
+                        className={
+                          header.id === "title" || header.id === "price"
+                            ? undefined
+                            : "hidden sm:table-cell"
+                        }
+                        key={header.id}
+                      >
                         <button
                           className="font-semibold"
                           onClick={header.column.getToggleSortingHandler()}
@@ -688,6 +702,13 @@ export function WishList({
                           )}
                           <div className="max-w-48 font-semibold whitespace-normal">
                             {gift.title}
+                            <span className="block text-xs font-normal text-muted-foreground sm:hidden">
+                              {
+                                categories.find(
+                                  (category) => category.value === gift.category
+                                )?.label
+                              }
+                            </span>
                             {gift.url && (
                               <a
                                 aria-label={`View ${gift.title}`}
@@ -702,10 +723,10 @@ export function WishList({
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-56 whitespace-normal">
+                      <TableCell className="hidden max-w-56 whitespace-normal sm:table-cell">
                         {gift.notes || "—"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="hidden sm:table-cell">
                         {
                           categories.find(
                             (category) => category.value === gift.category
