@@ -458,6 +458,27 @@ html[data-app-theme="cyberpunk"] .app-nav-link.is-active {
   animation-delay: 0.35s;
 }
 
+@keyframes picker-label-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.picker-tap-label {
+  animation: picker-label-in 0.25s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker-tap-label {
+    animation: none;
+  }
+}
+
 @keyframes page-enter {
   from {
     opacity: 0;
