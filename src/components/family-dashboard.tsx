@@ -2575,29 +2575,8 @@ export function FamilyDashboard({
                                   ].join(" & ")}
                                 </span>
                               </button>
-                              {member.id === user.id ? (
-                                <div className="mt-1 flex flex-wrap justify-center gap-x-2 text-xs text-muted-foreground">
-                                  <button
-                                    className="underline"
-                                    onClick={() => {
-                                      setProfileTab("children")
-                                      navigate("/profile")
-                                    }}
-                                    type="button"
-                                  >
-                                    Customize
-                                  </button>
-                                  <button
-                                    aria-label={`Remove ${child.display_name}`}
-                                    className="underline"
-                                    disabled={pendingId === child.id}
-                                    onClick={() => void removeChild(child)}
-                                    type="button"
-                                  >
-                                    Remove
-                                  </button>
-                                </div>
-                              ) : myLink?.status === "approved" ? (
+                              {member.id === user.id ? null : myLink?.status ===
+                                "approved" ? (
                                 <button
                                   className="mt-1 text-xs text-muted-foreground underline"
                                   disabled={pendingId === child.id}
