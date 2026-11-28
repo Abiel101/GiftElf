@@ -518,43 +518,13 @@ html[data-app-theme="cyberpunk"] .app-nav-link.is-active {
   }
 }
 
-.page-intro-overlay {
+.page-pixel-overlay {
   position: fixed;
   inset: 0;
   z-index: 100;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1.5rem;
-  color: #fff;
-  background: linear-gradient(
-    145deg,
-    var(--app-from) 0%,
-    var(--app-via-target) 58%,
-    var(--app-to) 100%
-  );
-  animation: page-intro-fade 1900ms ease-in-out both;
-}
-
-.page-intro-tree {
-  width: clamp(9rem, 24vw, 16rem);
-  height: auto;
-}
-
-@keyframes page-intro-fade {
-  0% {
-    opacity: 0;
-  }
-  14% {
-    opacity: 1;
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
 }
 
 @keyframes pixel-sparkle {
@@ -1029,7 +999,6 @@ html[data-app-theme="cyberpunk"] .app-nav-link.is-active {
     transition-duration: 1ms;
   }
 
-  .page-intro-overlay,
   .page-transition,
   .app-background,
   .tree-slide,
