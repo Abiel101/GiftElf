@@ -559,9 +559,10 @@ export function FamilyDashboard({
     }
   }, [activeFamily?.id, activeFamily?.role, client, settingsOpen])
   const cachedTheme = useMemo(() => readThemeCache(pathname), [pathname])
-  const useCachedTheme = !activeFamily && Boolean(cachedTheme)
-  const visualTheme = useCachedTheme
-    ? (cachedTheme?.theme as TreeTheme)
+  const themePending = !activeFamily && isLoading
+  const useCachedTheme = themePending && Boolean(cachedTheme)
+  const visualTheme = themePending
+    ? ((cachedTheme?.theme ?? "loading") as TreeTheme)
     : view === "tree" || appTheme === "family"
       ? (activeFamily?.tree_theme ?? "classic")
       : appTheme

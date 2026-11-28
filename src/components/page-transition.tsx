@@ -3,13 +3,14 @@ import type { ReactNode } from "react"
 import { Routes, useLocation } from "react-router-dom"
 import type { Location } from "react-router-dom"
 
-const COLUMNS = 10
-const ROWS = 14
-const COVER_MS = 650
-const REVEAL_MS = 650
+import { PixelLogo, PixelTree } from "@/components/pixel-art"
+
+// The overlay fades in, the page swaps underneath, then it fades out.
+const SWAP_MS = 400
+const TOTAL_MS = 1900
 
 // Profile, list and settings share one section so moving between them only
-// gets the soft fade-and-slide, not the full-screen pixel wipe.
+// gets the soft fade-and-slide, not the full-screen intro overlay.
 function sectionOf(pathname: string) {
   if (pathname.startsWith("/profile") || pathname.startsWith("/list")) {
     return "profile"
@@ -24,26 +25,13 @@ function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
-// Fixed pseudo-random scatter so cells dissolve in a pixelated, uneven order.
-const CELL_DELAYS = Array.from(
-  { length: COLUMNS * ROWS },
-  (_, index) => (index * 7919) % 421
-)
-
-function PixelWipe({ phase }: { phase: "cover" | "reveal" }) {
+function IntroOverlay() {
   return (
-    <div
-      aria-hidden="true"
-      className="pixel-wipe"
-      data-phase={phase}
-      style={{
-        gridTemplateColumns: `repeat(${COLUMNS}, 1fr)`,
-        gridTemplateRows: `repeat(${ROWS}, 1fr)`,
-      }}
-    >
-      {CELL_DELAYS.map((delay, index) => (
-        <span key={index} style={{ animationDelay: `${delay}ms` }} />
-      ))}
+    <div aria-hidden="true" className="page-intro-overlay">
+      <div className="page-intro-lockup">
+        <PixelLogo className="h-12 w-auto sm:h-16" shadow="#00000040" />
+      </div>
+      <PixelTree className="page-intro-tree" />
     </div>
   )
 }
@@ -51,7 +39,7 @@ function PixelWipe({ phase }: { phase: "cover" | "reveal" }) {
 export function PageTransitionRoutes({ children }: { children: ReactNode }) {
   const location = useLocation()
   const [displayed, setDisplayed] = useState<Location>(location)
-  const [phase, setPhase] = useState<"idle" | "cover" | "reveal">("idle")
+  const [playing, setPlaying] = useState(false)
   const displayedRef = useRef(displayed)
 
   useEffect(() => {
@@ -65,15 +53,13 @@ export function PageTransitionRoutes({ children }: { children: ReactNode }) {
       sectionOf(location.pathname) === sectionOf(current.pathname) ||
       prefersReducedMotion()
     ) {
+      setPlaying(false)
       setDisplayed(location)
       return
     }
-    setPhase("cover")
-    const swap = window.setTimeout(() => {
-      setDisplayed(location)
-      setPhase("reveal")
-    }, COVER_MS)
-    const done = window.setTimeout(() => setPhase("idle"), COVER_MS + REVEAL_MS)
+    setPlaying(true)
+    const swap = window.setTimeout(() => setDisplayed(location), SWAP_MS)
+    const done = window.setTimeout(() => setPlaying(false), TOTAL_MS)
     return () => {
       window.clearTimeout(swap)
       window.clearTimeout(done)
@@ -83,7 +69,7 @@ export function PageTransitionRoutes({ children }: { children: ReactNode }) {
   return (
     <>
       <Routes location={displayed}>{children}</Routes>
-      {phase !== "idle" && <PixelWipe key={phase} phase={phase} />}
+      {playing && <IntroOverlay />}
     </>
   )
 }
