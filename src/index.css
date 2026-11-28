@@ -74,9 +74,19 @@
   }
 
   body {
-    @apply m-0 min-w-80 bg-accent-red text-foreground antialiased;
+    @apply m-0 min-w-80 bg-white text-foreground antialiased;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
     background-image: url("/img/Background-Image.png");
     background-repeat: repeat;
+    filter: grayscale(1);
+    opacity: 0.1;
   }
 }
 
