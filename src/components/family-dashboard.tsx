@@ -12,6 +12,7 @@ import {
 } from "react"
 import {
   Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -2791,7 +2792,7 @@ export function FamilyDashboard({
                 </div>
                 <TabsList
                   aria-label="Profile settings"
-                  className="h-auto rounded-lg p-1"
+                  className="no-scrollbar h-auto max-w-full justify-start overflow-x-auto rounded-lg p-1 [&>*]:shrink-0 [&>*]:whitespace-nowrap"
                 >
                   <TabsTrigger
                     className="rounded-md px-3 py-2 text-sm"
@@ -3042,9 +3043,34 @@ export function FamilyDashboard({
                                 <h3 className="text-sm font-semibold text-lighter-black">
                                   {child.display_name}
                                 </h3>
-                                {
-                                  <div className="space-y-3">
+                                <details className="group rounded-lg border border-border">
+                                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-3 text-sm font-medium text-lighter-black [&::-webkit-details-marker]:hidden">
+                                    <span
+                                      className="flex size-8 items-center justify-center rounded-md"
+                                      style={{
+                                        backgroundColor: child.avatar_color,
+                                      }}
+                                    >
+                                      <AvatarGlyph
+                                        className={
+                                          isPixelIcon(child.avatar_icon)
+                                            ? "size-6"
+                                            : "size-4 text-white"
+                                        }
+                                        icon={child.avatar_icon}
+                                      />
+                                    </span>
+                                    <span className="flex-1">
+                                      Choose character &amp; color
+                                    </span>
+                                    <ChevronDown
+                                      aria-hidden="true"
+                                      className="size-4 transition-transform group-open:rotate-180"
+                                    />
+                                  </summary>
+                                  <div className="space-y-3 border-t border-border p-3">
                                     <AvatarPicker
+                                      collapsible
                                       color={child.avatar_color}
                                       disabled={pendingId === child.id}
                                       onChange={(icon) =>
@@ -3075,7 +3101,7 @@ export function FamilyDashboard({
                                       ))}
                                     </div>
                                   </div>
-                                }
+                                </details>
                                 <Button
                                   aria-label={`Remove ${child.display_name}`}
                                   disabled={pendingId === child.id}

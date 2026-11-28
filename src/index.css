@@ -80,6 +80,16 @@
   }
 }
 
+.no-scrollbar,
+.overflow-x-auto {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar,
+.overflow-x-auto::-webkit-scrollbar {
+  display: none;
+}
+
 #root {
   min-height: 100vh;
 }

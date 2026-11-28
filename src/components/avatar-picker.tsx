@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 
 import {
@@ -23,6 +24,7 @@ type PickerProps = {
   color: string
   disabled?: boolean
   includeIcons?: boolean
+  collapsible?: boolean
 }
 
 type Gender = "male" | "female"
@@ -33,6 +35,7 @@ export function AvatarPicker({
   color,
   disabled,
   includeIcons = false,
+  collapsible = false,
 }: PickerProps) {
   const [gender, setGender] = useState<Gender>(
     isFemaleIcon(value) ? "female" : "male"
@@ -93,7 +96,7 @@ export function AvatarPicker({
   return (
     <div className="space-y-4">
       {includeIcons && (
-        <Group title="Icons">
+        <Group collapsible={collapsible} title="Icons">
           {(Object.keys(ORNAMENT_ICONS) as (keyof typeof ORNAMENT_ICONS)[]).map(
             (key) => option(key, key.replace("-", " "))
           )}
@@ -101,10 +104,10 @@ export function AvatarPicker({
       )}
       <div className="space-y-3">
         <p className="text-sm font-semibold text-lighter-black">Characters</p>
-        <Group title="Holiday" nested>
+        <Group collapsible={collapsible} title="Holiday" nested>
           {HOLIDAY_CHARACTERS.map((item) => option(item.value, item.label))}
         </Group>
-        <Group title="Animals" nested>
+        <Group collapsible={collapsible} title="Animals" nested>
           {ANIMAL_CHARACTERS.map((item) => option(item.value, item.label))}
         </Group>
         <Group
@@ -119,6 +122,7 @@ export function AvatarPicker({
               </TabsList>
             </Tabs>
           }
+          collapsible={collapsible}
           nested
           title="People & jobs"
         >
@@ -139,12 +143,32 @@ function Group({
   children,
   action,
   nested,
+  collapsible,
 }: {
   title: string
   children: ReactNode
   action?: ReactNode
   nested?: boolean
+  collapsible?: boolean
 }) {
+  const grid = <div className="flex flex-wrap gap-2 pb-1">{children}</div>
+  if (collapsible) {
+    return (
+      <details className="group rounded-lg border border-border">
+        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm font-semibold text-lighter-black [&::-webkit-details-marker]:hidden">
+          {title}
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 transition-transform group-open:rotate-180"
+          />
+        </summary>
+        <div className="space-y-2 border-t border-border p-3">
+          {action}
+          {grid}
+        </div>
+      </details>
+    )
+  }
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -159,7 +183,7 @@ function Group({
         </p>
         {action}
       </div>
-      <div className="flex flex-wrap gap-2 pb-1">{children}</div>
+      {grid}
     </div>
   )
 }
