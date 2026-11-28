@@ -92,13 +92,9 @@ function AuthenticatedApp({ client }: AuthenticatedAppProps) {
   }
 
   if (isLoading) {
-    // A remembered theme means a returning user, so skip the red landing shell.
     const cachedTheme = readThemeCache(location.pathname)
     return (
-      <BrandShell
-        cachedProperties={cachedTheme?.properties}
-        variant={cachedTheme ? "app" : "landing"}
-      >
+      <BrandShell cachedProperties={cachedTheme?.properties} variant="app">
         <div
           aria-live="polite"
           className="pixel-loader mx-auto max-w-xl rounded-2xl bg-white p-8 text-lighter-black shadow-lg"

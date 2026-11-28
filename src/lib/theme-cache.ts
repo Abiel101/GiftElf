@@ -6,6 +6,7 @@ export type CachedTheme = {
   theme: string
   properties?: Record<string, string>
   meta?: string
+  nav?: string
 }
 
 type ThemeCache = Partial<Record<"tree" | "other", CachedTheme>>
@@ -47,7 +48,11 @@ export function clearThemeCache() {
 
 export function applyCachedThemeToDocument() {
   const cached = readThemeCache(window.location.pathname)
-  if (!cached) return
+  if (!cached) {
+    // Neutral colors until the real theme loads, instead of flashing the default red.
+    document.documentElement.dataset.appTheme = "loading"
+    return
+  }
   document.documentElement.dataset.appTheme = cached.theme
   if (cached.meta) {
     document
