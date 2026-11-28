@@ -12,7 +12,6 @@ import {
 } from "react"
 import {
   Camera,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -42,6 +41,13 @@ import { InviteScanner } from "@/components/invite-scanner"
 import { WishList } from "@/components/wish-list"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import {
   Sheet,
@@ -449,6 +455,9 @@ export function FamilyDashboard({
       new URLSearchParams(window.location.search).has("join") ? "join" : null
   )
   const [childName, setChildName] = useState("")
+  const [childIcon, setChildIcon] = useState<ChildIcon>("gingerbread-boy")
+  const [childColor, setChildColor] = useState(ORNAMENT_COLORS[0])
+  const [childDialog, setChildDialog] = useState<string | null>(null)
   const [hasChildren, setHasChildren] = useState<boolean | null>(null)
   const [profileTab, setProfileTab] = useState("details")
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -588,6 +597,7 @@ export function FamilyDashboard({
   const myChildren = details.children.filter(
     (child) => child.parent_id === user.id
   )
+  const editingChild = myChildren.find((child) => child.id === childDialog)
   const showChildrenTab = hasChildren === true || myChildren.length > 0
   const showTeamUpsTab =
     Boolean(activeFamily) &&
@@ -1299,7 +1309,14 @@ export function FamilyDashboard({
     }
   }
 
-  async function addChild(event: FormEvent<HTMLFormElement>) {
+  function openChildDialog(child: ChildRow | null) {
+    setChildName(child?.display_name ?? "")
+    setChildIcon(child?.avatar_icon ?? "gingerbread-boy")
+    setChildColor(child?.avatar_color ?? ORNAMENT_COLORS[0])
+    setChildDialog(child ? child.id : "new")
+  }
+
+  async function saveChild(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!activeFamily) return
     const name = childName.trim()
@@ -1309,15 +1326,34 @@ export function FamilyDashboard({
     }
     setIsSubmitting(true)
     try {
-      const { error } = await client.from("family_children").insert({
-        family_id: activeFamily.id,
-        parent_id: user.id,
+      const values = {
         display_name: name,
-      })
-      if (error) throw new Error(error.message)
+        avatar_icon: childIcon,
+        avatar_color: childColor,
+      }
+      if (editingChild) {
+        const { error } = await client
+          .from("family_children")
+          .update(values)
+          .eq("id", editingChild.id)
+          .eq("parent_id", user.id)
+        if (error) throw new Error(error.message)
+      } else {
+        const { error } = await client.from("family_children").insert({
+          family_id: activeFamily.id,
+          parent_id: user.id,
+          ...values,
+        })
+        if (error) throw new Error(error.message)
+      }
       setChildName("")
+      setChildDialog(null)
       await refreshDetails(activeFamily.id)
-      notifySuccess(`${name} was added to this family.`)
+      notifySuccess(
+        editingChild
+          ? `${name} was updated.`
+          : `${name} was added to this family.`
+      )
     } catch (error) {
       reportError(error)
     } finally {
@@ -1340,13 +1376,13 @@ export function FamilyDashboard({
   }
 
   async function removeChild(child: ChildRow) {
-    if (!activeFamily || child.parent_id !== user.id) return
+    if (!activeFamily || child.parent_id !== user.id) return false
     if (
       !window.confirm(
         `Remove ${child.display_name} from this family? Their lists, gifts, claims, and team-ups will be permanently deleted.`
       )
     )
-      return
+      return false
     setPendingId(child.id)
     try {
       const { error } = await client
@@ -1358,29 +1394,10 @@ export function FamilyDashboard({
       if (error) throw new Error(error.message)
       await refreshDetails(activeFamily.id)
       notifySuccess(`${child.display_name} was removed from this family.`)
+      return true
     } catch (error) {
       reportError(error)
-    } finally {
-      setPendingId("")
-    }
-  }
-
-  async function updateChild(
-    child: ChildRow,
-    values: Partial<Pick<ChildRow, "avatar_color" | "avatar_icon">>
-  ) {
-    if (!activeFamily || child.parent_id !== user.id) return
-    setPendingId(child.id)
-    try {
-      const { error } = await client
-        .from("family_children")
-        .update(values)
-        .eq("id", child.id)
-        .eq("parent_id", user.id)
-      if (error) throw new Error(error.message)
-      await refreshDetails(activeFamily.id)
-    } catch (error) {
-      reportError(error)
+      return false
     } finally {
       setPendingId("")
     }
@@ -3024,212 +3041,186 @@ export function FamilyDashboard({
                     )}
                     {activeFamily && (
                       <>
-                        {details.children
-                          .filter((child) => child.parent_id === user.id)
-                          .map((child) => {
-                            const links = details.childParents.filter(
-                              (link) => link.child_id === child.id
-                            )
-                            const nameOf = (id: string) =>
-                              memberById.get(id)?.display_name ??
-                              "A family member"
-
-                            return (
-                              <section
-                                aria-label={`${child.display_name} settings`}
-                                className="space-y-3 rounded-xl border border-border p-4"
-                                key={child.id}
-                              >
-                                <h3 className="text-sm font-semibold text-lighter-black">
-                                  {child.display_name}
-                                </h3>
-                                <details className="group rounded-lg border border-border">
-                                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-3 text-sm font-medium text-lighter-black [&::-webkit-details-marker]:hidden">
-                                    <span
-                                      className="flex size-8 items-center justify-center rounded-md"
-                                      style={{
-                                        backgroundColor: child.avatar_color,
-                                      }}
-                                    >
-                                      <AvatarGlyph
-                                        className={
-                                          isPixelIcon(child.avatar_icon)
-                                            ? "size-6"
-                                            : "size-4 text-white"
-                                        }
-                                        icon={child.avatar_icon}
-                                      />
-                                    </span>
-                                    <span className="flex-1">
-                                      Choose character &amp; color
-                                    </span>
-                                    <ChevronDown
-                                      aria-hidden="true"
-                                      className="size-4 transition-transform group-open:rotate-180"
-                                    />
-                                  </summary>
-                                  <div className="space-y-3 border-t border-border p-3">
-                                    <AvatarPicker
-                                      collapsible
-                                      color={child.avatar_color}
-                                      disabled={pendingId === child.id}
-                                      onChange={(icon) =>
-                                        void updateChild(child, {
-                                          avatar_icon: icon as ChildIcon,
-                                        })
-                                      }
-                                      value={child.avatar_icon}
-                                    />
-                                    <div className="flex flex-wrap gap-2">
-                                      {ORNAMENT_COLORS.map((color) => (
-                                        <button
-                                          aria-label={`Background ${color}`}
-                                          aria-pressed={
-                                            child.avatar_color === color
-                                          }
-                                          className={`size-8 rounded-full border ${child.avatar_color === color ? "border-accent-red ring-2 ring-accent-red/30" : "border-black/20"}`}
-                                          disabled={pendingId === child.id}
-                                          key={color}
-                                          onClick={() =>
-                                            void updateChild(child, {
-                                              avatar_color: color,
-                                            })
-                                          }
-                                          style={{ backgroundColor: color }}
-                                          type="button"
-                                        />
-                                      ))}
-                                    </div>
-                                  </div>
-                                </details>
-                                <Button
-                                  aria-label={`Remove ${child.display_name}`}
-                                  disabled={pendingId === child.id}
-                                  onClick={() => void removeChild(child)}
-                                  size="sm"
-                                  type="button"
-                                  variant="outline"
-                                >
-                                  <Trash2 aria-hidden="true" /> Remove
-                                </Button>
-                                {links.map((link) => (
-                                  <div
-                                    className="flex flex-wrap items-center gap-2 text-sm"
-                                    key={link.parent_id}
-                                  >
-                                    <span className="min-w-0 flex-1">
-                                      {link.status === "pending"
-                                        ? `${nameOf(link.parent_id)} asked to be a parent of ${child.display_name}.`
-                                        : `${nameOf(link.parent_id)} is also a parent.`}
-                                    </span>
-                                    {link.status === "pending" && (
-                                      <Button
-                                        disabled={pendingId === child.id}
-                                        onClick={() =>
-                                          void changeChildParent(
-                                            child,
-                                            {
-                                              type: "respond",
-                                              parentId: link.parent_id,
-                                              approve: true,
-                                            },
-                                            `${nameOf(link.parent_id)} can now manage ${child.display_name}'s lists.`
-                                          )
-                                        }
-                                        size="sm"
-                                        type="button"
-                                      >
-                                        Approve
-                                      </Button>
-                                    )}
-                                    <Button
-                                      disabled={pendingId === child.id}
-                                      onClick={() =>
-                                        void (link.status === "pending"
-                                          ? changeChildParent(
-                                              child,
-                                              {
-                                                type: "respond",
-                                                parentId: link.parent_id,
-                                                approve: false,
-                                              },
-                                              "Request declined."
-                                            )
-                                          : changeChildParent(
-                                              child,
-                                              {
-                                                type: "remove",
-                                                parentId: link.parent_id,
-                                              },
-                                              `${nameOf(link.parent_id)} was removed.`
-                                            ))
-                                      }
-                                      size="sm"
-                                      type="button"
-                                      variant="outline"
-                                    >
-                                      {link.status === "pending"
-                                        ? "Decline"
-                                        : "Remove"}
-                                    </Button>
-                                  </div>
-                                ))}
-                              </section>
-                            )
-                          })}
-                        <details className="border-t border-border pt-3">
-                          <summary className="cursor-pointer text-sm font-semibold text-lighter-black">
-                            Add my child
-                          </summary>
-                          <form
-                            className="mt-4 flex flex-wrap gap-2"
-                            onSubmit={(event) => void addChild(event)}
-                          >
-                            <Input
-                              aria-label="Child's name"
-                              className="max-w-xs rounded-lg"
-                              maxLength={80}
-                              onChange={(event) =>
-                                setChildName(event.target.value)
-                              }
-                              placeholder="Child's name"
-                              value={childName}
-                            />
-                            <Button
-                              disabled={isSubmitting}
-                              type="submit"
-                              variant="outline"
+                        <div className="flex flex-wrap gap-2">
+                          {myChildren.map((child) => (
+                            <button
+                              className="flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm font-semibold text-lighter-black"
+                              key={child.id}
+                              onClick={() => openChildDialog(child)}
+                              type="button"
                             >
-                              <Plus aria-hidden="true" /> Add my child
-                            </Button>
-                          </form>
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            Children are visible only in this family. You manage
-                            their lists.
-                          </p>
-                        </details>
-                        <form
-                          className="flex flex-wrap gap-2"
-                          onSubmit={(event) => void addChild(event)}
+                              <span
+                                className="flex size-8 items-center justify-center rounded-md"
+                                style={{ backgroundColor: child.avatar_color }}
+                              >
+                                <AvatarGlyph
+                                  className={
+                                    isPixelIcon(child.avatar_icon)
+                                      ? "size-6"
+                                      : "size-4 text-white"
+                                  }
+                                  icon={child.avatar_icon}
+                                />
+                              </span>
+                              {child.display_name}
+                            </button>
+                          ))}
+                        </div>
+                        <Button
+                          onClick={() => openChildDialog(null)}
+                          type="button"
+                          variant="outline"
                         >
-                          <Input
-                            aria-label="Child's name"
-                            className="max-w-xs rounded-lg"
-                            maxLength={80}
-                            onChange={(event) =>
-                              setChildName(event.target.value)
-                            }
-                            placeholder="Child's name"
-                            value={childName}
-                          />
-                          <Button
-                            disabled={isSubmitting}
-                            type="submit"
-                            variant="outline"
-                          >
-                            <Plus aria-hidden="true" /> Add my child
-                          </Button>
-                        </form>
+                          <Plus aria-hidden="true" /> Add child
+                        </Button>
+                        <Dialog
+                          onOpenChange={(open) => {
+                            if (!open) setChildDialog(null)
+                          }}
+                          open={childDialog !== null}
+                        >
+                          <DialogContent className="max-h-[90vh] overflow-y-auto">
+                            <DialogHeader>
+                              <DialogTitle>
+                                {editingChild
+                                  ? `Edit ${editingChild.display_name}`
+                                  : "Add child"}
+                              </DialogTitle>
+                            </DialogHeader>
+                            <form
+                              className="space-y-4"
+                              onSubmit={(event) => void saveChild(event)}
+                            >
+                              <Input
+                                aria-label="Child's name"
+                                maxLength={80}
+                                onChange={(event) =>
+                                  setChildName(event.target.value)
+                                }
+                                placeholder="Child's name"
+                                value={childName}
+                              />
+                              <AvatarPicker
+                                collapsible
+                                color={childColor}
+                                onChange={(icon) =>
+                                  setChildIcon(icon as ChildIcon)
+                                }
+                                value={childIcon}
+                              />
+                              <div className="flex flex-wrap gap-2">
+                                {ORNAMENT_COLORS.map((color) => (
+                                  <button
+                                    aria-label={`Background ${color}`}
+                                    aria-pressed={childColor === color}
+                                    className={`size-8 rounded-full border ${childColor === color ? "border-accent-red ring-2 ring-accent-red/30" : "border-black/20"}`}
+                                    key={color}
+                                    onClick={() => setChildColor(color)}
+                                    style={{ backgroundColor: color }}
+                                    type="button"
+                                  />
+                                ))}
+                              </div>
+                              {editingChild &&
+                                details.childParents
+                                  .filter(
+                                    (link) => link.child_id === editingChild.id
+                                  )
+                                  .map((link) => {
+                                    const parentName =
+                                      memberById.get(link.parent_id)
+                                        ?.display_name ?? "A family member"
+                                    return (
+                                      <div
+                                        className="flex flex-wrap items-center gap-2 text-sm"
+                                        key={link.parent_id}
+                                      >
+                                        <span className="min-w-0 flex-1">
+                                          {link.status === "pending"
+                                            ? `${parentName} asked to be a parent of ${editingChild.display_name}.`
+                                            : `${parentName} is also a parent.`}
+                                        </span>
+                                        {link.status === "pending" && (
+                                          <Button
+                                            disabled={
+                                              pendingId === editingChild.id
+                                            }
+                                            onClick={() =>
+                                              void changeChildParent(
+                                                editingChild,
+                                                {
+                                                  type: "respond",
+                                                  parentId: link.parent_id,
+                                                  approve: true,
+                                                },
+                                                `${parentName} can now manage ${editingChild.display_name}'s lists.`
+                                              )
+                                            }
+                                            size="sm"
+                                            type="button"
+                                          >
+                                            Approve
+                                          </Button>
+                                        )}
+                                        <Button
+                                          disabled={
+                                            pendingId === editingChild.id
+                                          }
+                                          onClick={() =>
+                                            void (link.status === "pending"
+                                              ? changeChildParent(
+                                                  editingChild,
+                                                  {
+                                                    type: "respond",
+                                                    parentId: link.parent_id,
+                                                    approve: false,
+                                                  },
+                                                  "Request declined."
+                                                )
+                                              : changeChildParent(
+                                                  editingChild,
+                                                  {
+                                                    type: "remove",
+                                                    parentId: link.parent_id,
+                                                  },
+                                                  `${parentName} was removed.`
+                                                ))
+                                          }
+                                          size="sm"
+                                          type="button"
+                                          variant="outline"
+                                        >
+                                          {link.status === "pending"
+                                            ? "Decline"
+                                            : "Remove"}
+                                        </Button>
+                                      </div>
+                                    )
+                                  })}
+                              <DialogFooter>
+                                {editingChild && (
+                                  <Button
+                                    aria-label={`Remove ${editingChild.display_name}`}
+                                    disabled={pendingId === editingChild.id}
+                                    onClick={() =>
+                                      void removeChild(editingChild).then(
+                                        (removed) =>
+                                          removed && setChildDialog(null)
+                                      )
+                                    }
+                                    type="button"
+                                    variant="outline"
+                                  >
+                                    <Trash2 aria-hidden="true" /> Remove
+                                  </Button>
+                                )}
+                                <Button disabled={isSubmitting} type="submit">
+                                  Save
+                                </Button>
+                              </DialogFooter>
+                            </form>
+                          </DialogContent>
+                        </Dialog>
                       </>
                     )}
                   </div>
