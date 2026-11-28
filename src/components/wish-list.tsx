@@ -8,11 +8,25 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table"
-import { ExternalLink, Plus, Trash2 } from "lucide-react"
+import {
+  Check,
+  ExternalLink,
+  Gift as GiftIcon,
+  Plus,
+  Trash2,
+} from "lucide-react"
 import { NavLink } from "react-router-dom"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Table,
   TableBody,
@@ -148,6 +162,7 @@ export function WishList({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [detailId, setDetailId] = useState<string | null>(null)
   const [purchaseGiftId, setPurchaseGiftId] = useState<string | null>(null)
   const [purchaseProof, setPurchaseProof] = useState("")
 
@@ -176,6 +191,7 @@ export function WishList({
     data: filtered,
     getRowId: (row) => row.id,
   })
+  const detailGift = gifts.find((gift) => gift.id === detailId)
   const selectedVisible = filtered.filter((gift) => selected.includes(gift.id))
   const selectedItems = gifts.filter(
     (gift) => gift.list_id === currentListId && selected.includes(gift.id)
@@ -264,9 +280,9 @@ export function WishList({
           preview?.image ||
           null,
         store: url ? new URL(url).hostname.replace(/^www\./, "") : null,
-        price,
+        price: price ?? preview?.price ?? null,
         category: form.category,
-        notes: form.notes.trim() || null,
+        notes: form.notes.trim() || preview?.description || null,
       }
       const result = editingId
         ? await client
@@ -363,6 +379,141 @@ export function WishList({
     }
   }
 
+  function renderClaimActions(gift: Gift) {
+    const claim = claims.find((item) => item.gift_id === gift.id)
+    const teamUp = teamUps.find((item) => item.gift_id === gift.id)
+    return claim ? (
+      <div className="min-w-48 space-y-2">
+        {claim.purchased_at ? (
+          <>
+            <span className="block text-sm font-semibold">Purchased</span>
+            {claim.purchase_proof_url && (
+              <a
+                className="block text-sm text-accent-red underline"
+                href={claim.purchase_proof_url}
+                rel="noreferrer"
+                target="_blank"
+              >
+                View purchase proof
+              </a>
+            )}
+            {teamUp && (
+              <NavLink
+                className="block text-sm text-accent-red underline"
+                to="/team-ups"
+              >
+                View team-up
+              </NavLink>
+            )}
+          </>
+        ) : claim.claimed_by === userId ? (
+          <>
+            <span className="block text-sm">Claimed by you</span>
+            {purchaseGiftId === gift.id ? (
+              <form
+                className="space-y-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void confirmPurchase(gift.id, purchaseProof)
+                }}
+              >
+                <Input
+                  aria-label={`Purchase proof link for ${gift.title}`}
+                  maxLength={2048}
+                  onChange={(event) => setPurchaseProof(event.target.value)}
+                  placeholder="https:// proof link"
+                  required
+                  type="url"
+                  value={purchaseProof}
+                />
+                <div className="flex flex-wrap gap-1">
+                  <Button
+                    disabled={pendingId === gift.id}
+                    size="sm"
+                    type="submit"
+                  >
+                    Confirm purchase
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setPurchaseGiftId(null)
+                      setPurchaseProof("")
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <Button
+                disabled={pendingId === gift.id}
+                onClick={() => {
+                  setPurchaseProof("")
+                  setPurchaseGiftId(gift.id)
+                }}
+                size="sm"
+                type="button"
+              >
+                Mark purchased
+              </Button>
+            )}
+          </>
+        ) : (
+          <span className="block text-sm">Already taken</span>
+        )}
+        {claim.claimed_by === userId && !teamUp && (
+          <Button
+            disabled={pendingId === gift.id}
+            onClick={() => {
+              if (
+                !claim.purchased_at ||
+                window.confirm(
+                  "Remove this claim and its purchase confirmation?"
+                )
+              ) {
+                setPurchaseGiftId(null)
+                setPurchaseProof("")
+                void releaseClaim(gift.id)
+              }
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Undo claim
+          </Button>
+        )}
+      </div>
+    ) : teamUp ? (
+      <NavLink className="text-accent-red underline" to="/team-ups">
+        {teamUp.status === "funded" ? "Purchased" : "Team-up in progress"}
+      </NavLink>
+    ) : (
+      <div className="flex gap-1">
+        <Button
+          disabled={pendingId === gift.id}
+          onClick={() => void claimGift(gift.id)}
+          size="sm"
+        >
+          I&apos;ll get this
+        </Button>
+        {gift.price !== null && gift.price >= 60 && (
+          <Button
+            disabled={pendingId === gift.id}
+            onClick={() => void createTeamUp(gift.id)}
+            size="sm"
+            variant="outline"
+          >
+            Team up
+          </Button>
+        )}
+      </div>
+    )
+  }
+
   function edit(gift: Gift) {
     setEditingId(gift.id)
     setForm({
@@ -444,24 +595,25 @@ export function WishList({
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
+          <Tabs
+            className="overflow-x-auto"
+            onValueChange={(value) => setCategoryFilter(String(value))}
+            value={categoryFilter}
+          >
+            <TabsList className="h-auto flex-wrap">
+              <TabsTrigger value="all">All</TabsTrigger>
+              {categories.map((category) => (
+                <TabsTrigger key={category.value} value={category.value}>
+                  {category.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
           <details className="group rounded-xl bg-muted/60 px-3 py-2">
             <summary className="cursor-pointer text-sm font-semibold">
               Filters &amp; list options
             </summary>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Filter by category"
-                className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
-                value={categoryFilter}
-                onChange={(event) => setCategoryFilter(event.target.value)}
-              >
-                <option value="all">All categories</option>
-                {categories.map((category) => (
-                  <option key={category.value} value={category.value}>
-                    {category.label}
-                  </option>
-                ))}
-              </select>
               <select
                 aria-label="Filter by price"
                 className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
@@ -511,11 +663,11 @@ export function WishList({
                   className="max-w-xs rounded-lg"
                   maxLength={100}
                   onChange={(event) => setListName(event.target.value)}
-                  placeholder="Name a new list"
+                  placeholder="Optional extra list, e.g. Kids or Books"
                   value={listName}
                 />
                 <Button disabled={busy} type="submit">
-                  <Plus aria-hidden="true" /> Create list
+                  <Plus aria-hidden="true" /> Add extra list
                 </Button>
               </form>
             )}
@@ -526,21 +678,22 @@ export function WishList({
               onSubmit={(event) => void saveGift(event)}
             >
               <Input
-                aria-label="Item name"
-                maxLength={120}
-                placeholder="Item name (optional with a link)"
-                value={form.title}
-                onChange={(event) =>
-                  setForm({ ...form, title: event.target.value })
-                }
-              />
-              <Input
                 aria-label="Product link"
-                placeholder="Product link"
+                className="sm:col-span-2"
+                placeholder="Paste a product link (Amazon, eBay, any store) to auto-fill"
                 type="url"
                 value={form.url}
                 onChange={(event) =>
                   setForm({ ...form, url: event.target.value })
+                }
+              />
+              <Input
+                aria-label="Item name"
+                maxLength={120}
+                placeholder="Item name (auto-filled from link, required without one)"
+                value={form.title}
+                onChange={(event) =>
+                  setForm({ ...form, title: event.target.value })
                 }
               />
               <Input
@@ -554,7 +707,7 @@ export function WishList({
               <Input
                 aria-label="Price in dollars"
                 min="0"
-                placeholder="Price ($)"
+                placeholder="Price ($, optional)"
                 step="0.01"
                 type="number"
                 value={form.price}
@@ -658,7 +811,7 @@ export function WishList({
                       </TableHead>
                     ))
                   )}
-                  <TableHead>Actions</TableHead>
+                  <TableHead>{own ? "Actions" : "Status"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -669,7 +822,19 @@ export function WishList({
                     (item) => item.gift_id === gift.id
                   )
                   return (
-                    <TableRow key={row.id}>
+                    <TableRow
+                      className="cursor-pointer"
+                      key={row.id}
+                      onClick={(event) => {
+                        if (
+                          (event.target as HTMLElement).closest(
+                            "a,button,input"
+                          )
+                        )
+                          return
+                        setDetailId(gift.id)
+                      }}
+                    >
                       {own && (
                         <TableCell>
                           <input
@@ -697,8 +862,10 @@ export function WishList({
                           ) : (
                             <span
                               aria-hidden="true"
-                              className="size-12 rounded-md bg-muted"
-                            />
+                              className="grid size-12 shrink-0 place-items-center rounded-md bg-accent-red/10 text-accent-red"
+                            >
+                              <GiftIcon className="size-6" />
+                            </span>
                           )}
                           <div className="max-w-48 font-semibold whitespace-normal">
                             {gift.title}
@@ -748,151 +915,15 @@ export function WishList({
                           >
                             Edit
                           </Button>
-                        ) : claim ? (
-                          <div className="min-w-48 space-y-2">
-                            {claim.purchased_at ? (
-                              <>
-                                <span className="block text-sm font-semibold">
-                                  Purchased
-                                </span>
-                                {claim.purchase_proof_url && (
-                                  <a
-                                    className="block text-sm text-accent-red underline"
-                                    href={claim.purchase_proof_url}
-                                    rel="noreferrer"
-                                    target="_blank"
-                                  >
-                                    View purchase proof
-                                  </a>
-                                )}
-                                {teamUp && (
-                                  <NavLink
-                                    className="block text-sm text-accent-red underline"
-                                    to="/team-ups"
-                                  >
-                                    View team-up
-                                  </NavLink>
-                                )}
-                              </>
-                            ) : claim.claimed_by === userId ? (
-                              <>
-                                <span className="block text-sm">
-                                  Claimed by you
-                                </span>
-                                {purchaseGiftId === gift.id ? (
-                                  <form
-                                    className="space-y-2"
-                                    onSubmit={(event) => {
-                                      event.preventDefault()
-                                      void confirmPurchase(
-                                        gift.id,
-                                        purchaseProof
-                                      )
-                                    }}
-                                  >
-                                    <Input
-                                      aria-label={`Purchase proof link for ${gift.title}`}
-                                      maxLength={2048}
-                                      onChange={(event) =>
-                                        setPurchaseProof(event.target.value)
-                                      }
-                                      placeholder="https:// proof link"
-                                      required
-                                      type="url"
-                                      value={purchaseProof}
-                                    />
-                                    <div className="flex flex-wrap gap-1">
-                                      <Button
-                                        disabled={pendingId === gift.id}
-                                        size="sm"
-                                        type="submit"
-                                      >
-                                        Confirm purchase
-                                      </Button>
-                                      <Button
-                                        onClick={() => {
-                                          setPurchaseGiftId(null)
-                                          setPurchaseProof("")
-                                        }}
-                                        size="sm"
-                                        type="button"
-                                        variant="outline"
-                                      >
-                                        Cancel
-                                      </Button>
-                                    </div>
-                                  </form>
-                                ) : (
-                                  <Button
-                                    disabled={pendingId === gift.id}
-                                    onClick={() => {
-                                      setPurchaseProof("")
-                                      setPurchaseGiftId(gift.id)
-                                    }}
-                                    size="sm"
-                                    type="button"
-                                  >
-                                    Mark purchased
-                                  </Button>
-                                )}
-                              </>
-                            ) : (
-                              <span className="block text-sm">
-                                Already taken
-                              </span>
-                            )}
-                            {claim.claimed_by === userId && !teamUp && (
-                              <Button
-                                disabled={pendingId === gift.id}
-                                onClick={() => {
-                                  if (
-                                    !claim.purchased_at ||
-                                    window.confirm(
-                                      "Remove this claim and its purchase confirmation?"
-                                    )
-                                  ) {
-                                    setPurchaseGiftId(null)
-                                    setPurchaseProof("")
-                                    void releaseClaim(gift.id)
-                                  }
-                                }}
-                                size="sm"
-                                type="button"
-                                variant="outline"
-                              >
-                                Undo claim
-                              </Button>
-                            )}
-                          </div>
-                        ) : teamUp ? (
-                          <NavLink
-                            className="text-accent-red underline"
-                            to="/team-ups"
-                          >
-                            {teamUp.status === "funded"
-                              ? "Purchased"
-                              : "Team-up in progress"}
-                          </NavLink>
+                        ) : claim || teamUp ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs font-semibold">
+                            <Check aria-hidden="true" className="size-3" />
+                            Taken care of
+                          </span>
                         ) : (
-                          <div className="flex gap-1">
-                            <Button
-                              disabled={pendingId === gift.id}
-                              onClick={() => void claimGift(gift.id)}
-                              size="sm"
-                            >
-                              I&apos;ll get this
-                            </Button>
-                            {gift.price !== null && gift.price >= 60 && (
-                              <Button
-                                disabled={pendingId === gift.id}
-                                onClick={() => void createTeamUp(gift.id)}
-                                size="sm"
-                                variant="outline"
-                              >
-                                Team up
-                              </Button>
-                            )}
-                          </div>
+                          <span className="text-xs text-muted-foreground">
+                            Available
+                          </span>
                         )}
                       </TableCell>
                     </TableRow>
@@ -906,6 +937,77 @@ export function WishList({
               </p>
             )}
           </div>
+          <Sheet
+            open={detailGift !== undefined}
+            onOpenChange={(open) => {
+              if (!open) setDetailId(null)
+            }}
+          >
+            <SheetContent className="overflow-y-auto">
+              {detailGift && (
+                <>
+                  <SheetHeader>
+                    <SheetTitle>{detailGift.title}</SheetTitle>
+                    <SheetDescription>
+                      {
+                        categories.find((c) => c.value === detailGift.category)
+                          ?.label
+                      }
+                      {detailGift.store ? ` · ${detailGift.store}` : ""}
+                    </SheetDescription>
+                  </SheetHeader>
+                  <div className="space-y-4 px-4 pb-4 text-sm">
+                    {detailGift.image_url ? (
+                      <img
+                        alt=""
+                        className="max-h-64 w-full rounded-lg object-contain"
+                        src={detailGift.image_url}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="grid h-40 w-full place-items-center rounded-lg bg-accent-red/10 text-accent-red"
+                      >
+                        <GiftIcon className="size-12" />
+                      </span>
+                    )}
+                    <p className="text-lg font-semibold">
+                      {detailGift.price === null
+                        ? "No price listed"
+                        : `$${Number(detailGift.price).toFixed(2)}`}
+                    </p>
+                    {detailGift.notes && (
+                      <p className="whitespace-pre-line">{detailGift.notes}</p>
+                    )}
+                    {detailGift.url && (
+                      <a
+                        className="inline-flex items-center gap-1 text-accent-red underline"
+                        href={detailGift.url}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <ExternalLink className="size-4" /> View item
+                      </a>
+                    )}
+                    {own ? (
+                      <Button
+                        onClick={() => {
+                          setDetailId(null)
+                          edit(detailGift)
+                        }}
+                        type="button"
+                        variant="outline"
+                      >
+                        Edit item
+                      </Button>
+                    ) : (
+                      renderClaimActions(detailGift)
+                    )}
+                  </div>
+                </>
+              )}
+            </SheetContent>
+          </Sheet>
         </>
       )}
     </div>
