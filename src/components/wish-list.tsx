@@ -66,6 +66,10 @@ type Props = {
   createTeamUp: (id: string) => Promise<void>
 }
 
+const fieldLabel = "text-sm font-medium"
+const fieldInput =
+  "h-11 rounded-lg bg-white px-3 text-sm placeholder:text-sm md:text-sm"
+
 type GiftForm = {
   title: string
   url: string
@@ -674,78 +678,95 @@ export function WishList({
           </details>
           {own && formOpen && (
             <form
-              className="grid gap-3 rounded-xl bg-muted p-4 sm:grid-cols-2"
+              className="grid gap-4 rounded-xl bg-muted p-4 sm:grid-cols-2 sm:p-5"
               onSubmit={(event) => void saveGift(event)}
             >
-              <Input
-                aria-label="Product link"
-                className="sm:col-span-2"
-                placeholder="Paste a product link (Amazon, eBay, any store) to auto-fill"
-                type="url"
-                value={form.url}
-                onChange={(event) =>
-                  setForm({ ...form, url: event.target.value })
-                }
-              />
-              <Input
-                aria-label="Item name"
-                maxLength={120}
-                placeholder="Item name (auto-filled from link, required without one)"
-                value={form.title}
-                onChange={(event) =>
-                  setForm({ ...form, title: event.target.value })
-                }
-              />
-              <Input
-                aria-label="Image link"
-                placeholder="Image link (optional)"
-                value={form.image}
-                onChange={(event) =>
-                  setForm({ ...form, image: event.target.value })
-                }
-              />
-              <Input
-                aria-label="Price in dollars"
-                min="0"
-                placeholder="Price ($, optional)"
-                step="0.01"
-                type="number"
-                value={form.price}
-                onChange={(event) =>
-                  setForm({ ...form, price: event.target.value })
-                }
-              />
-              <select
-                aria-label="Category"
-                className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
-                value={form.category}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    category: event.target.value as GiftCategory,
-                  })
-                }
-              >
-                {categories.map((category) => (
-                  <option key={category.value} value={category.value}>
-                    {category.label}
-                  </option>
-                ))}
-              </select>
-              <Input
-                aria-label="Description"
-                placeholder="Description or note"
-                value={form.notes}
-                onChange={(event) =>
-                  setForm({ ...form, notes: event.target.value })
-                }
-              />
-              <div className="flex gap-2">
-                <Button disabled={busy} type="submit">
+              <label className="grid gap-1.5 sm:col-span-2">
+                <span className={fieldLabel}>Product link</span>
+                <Input
+                  className={fieldInput}
+                  placeholder="Paste a link to auto-fill"
+                  type="url"
+                  value={form.url}
+                  onChange={(event) =>
+                    setForm({ ...form, url: event.target.value })
+                  }
+                />
+              </label>
+              <label className="grid gap-1.5 sm:col-span-2">
+                <span className={fieldLabel}>Item name</span>
+                <Input
+                  className={fieldInput}
+                  maxLength={120}
+                  placeholder="Needed if no link"
+                  value={form.title}
+                  onChange={(event) =>
+                    setForm({ ...form, title: event.target.value })
+                  }
+                />
+              </label>
+              <label className="grid gap-1.5">
+                <span className={fieldLabel}>Price (optional)</span>
+                <Input
+                  className={fieldInput}
+                  min="0"
+                  placeholder="$0.00"
+                  step="0.01"
+                  type="number"
+                  value={form.price}
+                  onChange={(event) =>
+                    setForm({ ...form, price: event.target.value })
+                  }
+                />
+              </label>
+              <label className="grid gap-1.5">
+                <span className={fieldLabel}>Category</span>
+                <select
+                  className="h-11 rounded-lg border border-border bg-white px-3 text-sm"
+                  value={form.category}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      category: event.target.value as GiftCategory,
+                    })
+                  }
+                >
+                  {categories.map((category) => (
+                    <option key={category.value} value={category.value}>
+                      {category.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1.5 sm:col-span-2">
+                <span className={fieldLabel}>Image link (optional)</span>
+                <Input
+                  className={fieldInput}
+                  placeholder="Auto-filled from link"
+                  value={form.image}
+                  onChange={(event) =>
+                    setForm({ ...form, image: event.target.value })
+                  }
+                />
+              </label>
+              <label className="grid gap-1.5 sm:col-span-2">
+                <span className={fieldLabel}>Notes (optional)</span>
+                <textarea
+                  className="min-h-20 rounded-lg border border-input bg-white px-3 py-2 text-sm outline-none placeholder:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
+                  placeholder="Size, color, or details"
+                  value={form.notes}
+                  onChange={(event) =>
+                    setForm({ ...form, notes: event.target.value })
+                  }
+                />
+              </label>
+              <div className="flex gap-2 sm:col-span-2">
+                <Button disabled={busy} size="lg" type="submit">
                   {editingId ? "Save changes" : "Add to list"}
                 </Button>
                 <Button
                   onClick={() => setFormOpen(false)}
+                  size="lg"
                   type="button"
                   variant="outline"
                 >
@@ -947,56 +968,86 @@ export function WishList({
               {detailGift && (
                 <>
                   <SheetHeader>
-                    <SheetTitle>{detailGift.title}</SheetTitle>
-                    <SheetDescription>
-                      {
-                        categories.find((c) => c.value === detailGift.category)
-                          ?.label
-                      }
-                      {detailGift.store ? ` · ${detailGift.store}` : ""}
+                    <SheetTitle className="text-base">Item details</SheetTitle>
+                    <SheetDescription className="sr-only">
+                      Details for {detailGift.title}
                     </SheetDescription>
                   </SheetHeader>
-                  <div className="space-y-4 px-4 pb-4 text-sm">
+                  <div className="space-y-5 px-4 pb-5 text-sm">
                     {detailGift.image_url ? (
                       <img
                         alt=""
-                        className="max-h-64 w-full rounded-lg object-contain"
+                        className="h-48 w-full rounded-xl bg-muted object-contain"
                         src={detailGift.image_url}
                       />
                     ) : (
                       <span
                         aria-hidden="true"
-                        className="grid h-40 w-full place-items-center rounded-lg bg-accent-red/10 text-accent-red"
+                        className="grid h-48 w-full place-items-center rounded-xl bg-accent-red/10 text-accent-red"
                       >
                         <GiftIcon className="size-12" />
                       </span>
                     )}
-                    <p className="text-lg font-semibold">
-                      {detailGift.price === null
-                        ? "No price listed"
-                        : `$${Number(detailGift.price).toFixed(2)}`}
-                    </p>
-                    {detailGift.notes && (
-                      <p className="whitespace-pre-line">{detailGift.notes}</p>
-                    )}
+                    <dl className="space-y-4 text-right">
+                      {[
+                        ["Name", detailGift.title],
+                        [
+                          "Price",
+                          detailGift.price === null
+                            ? "Not listed"
+                            : `$${Number(detailGift.price).toFixed(2)}`,
+                        ],
+                        [
+                          "Category",
+                          categories.find(
+                            (c) => c.value === detailGift.category
+                          )?.label,
+                        ],
+                        ["Store", detailGift.store],
+                        ["Description", detailGift.notes],
+                      ]
+                        .filter(([, value]) => value)
+                        .map(([label, value]) => (
+                          <div
+                            className="border-b border-border pb-3"
+                            key={label}
+                          >
+                            <dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                              {label}
+                            </dt>
+                            <dd className="mt-0.5 text-sm font-medium whitespace-pre-line">
+                              {value}
+                            </dd>
+                          </div>
+                        ))}
+                    </dl>
                     {detailGift.url && (
-                      <a
-                        className="inline-flex items-center gap-1 text-accent-red underline"
-                        href={detailGift.url}
-                        rel="noreferrer"
-                        target="_blank"
+                      <Button
+                        className="w-full"
+                        nativeButton={false}
+                        render={
+                          <a
+                            href={detailGift.url}
+                            rel="noreferrer"
+                            target="_blank"
+                          />
+                        }
+                        size="lg"
+                        variant="outline"
                       >
-                        <ExternalLink className="size-4" /> View item
-                      </a>
+                        <ExternalLink aria-hidden="true" /> View on{" "}
+                        {detailGift.store ?? "website"}
+                      </Button>
                     )}
                     {own ? (
                       <Button
+                        className="w-full"
                         onClick={() => {
                           setDetailId(null)
                           edit(detailGift)
                         }}
+                        size="lg"
                         type="button"
-                        variant="outline"
                       >
                         Edit item
                       </Button>
