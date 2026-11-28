@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react"
 import { Star } from "lucide-react"
 
-import type { AppTheme, AvatarIcon } from "@/lib/database.types"
+import { ChildAvatar } from "@/components/child-avatar"
+import type { AppTheme, AvatarIcon, ChildIcon } from "@/lib/database.types"
 import {
   ORNAMENT_ICONS,
   PERSONAL_TREE_THEMES,
@@ -14,6 +15,7 @@ export type TreeMember = {
   avatar_color: string
   avatar_icon: AvatarIcon
   avatar_photo?: string | null
+  child_icon?: ChildIcon
   parentName?: string
 }
 
@@ -204,7 +206,12 @@ export function FamilyTree({
                 className="family-ornament-icon flex size-8 items-center justify-center overflow-hidden sm:size-12"
                 style={{ backgroundColor: colorOf(member.avatar_color) }}
               >
-                {member.avatar_photo ? (
+                {member.child_icon ? (
+                  <ChildAvatar
+                    className="size-5 sm:size-8"
+                    icon={member.child_icon}
+                  />
+                ) : member.avatar_photo ? (
                   <img
                     alt=""
                     className="size-full object-cover"

@@ -21,6 +21,9 @@ export type AvatarIcon =
   | "heart"
   | "star"
 
+export type ChildIcon =
+  "gingerbread-boy" | "gingerbread-girl" | "snowman" | "reindeer" | "elf"
+
 export type GiftCategory = "want" | "need" | "gift_card" | "nice_to_have"
 
 export type Database = {
@@ -176,6 +179,8 @@ export type Database = {
           family_id: string
           parent_id: string
           display_name: string
+          avatar_color: string
+          avatar_icon: ChildIcon
           created_at: string
         },
         {
@@ -183,7 +188,25 @@ export type Database = {
           family_id: string
           parent_id: string
           display_name: string
+          avatar_color?: string
+          avatar_icon?: ChildIcon
           created_at?: string
+        }
+      >
+      family_child_parents: Table<
+        {
+          child_id: string
+          family_id: string
+          parent_id: string
+          status: "pending" | "approved"
+          requested_at: string
+        },
+        {
+          child_id: string
+          family_id: string
+          parent_id: string
+          status?: "pending" | "approved"
+          requested_at?: string
         }
       >
       wish_lists: Table<
@@ -324,6 +347,15 @@ export type Database = {
       get_family_member_ages: {
         Args: { p_family_id: string }
         Returns: { user_id: string; age_label: string | null }[]
+      }
+      request_child_parent: { Args: { p_child_id: string }; Returns: undefined }
+      respond_child_parent_request: {
+        Args: { p_child_id: string; p_parent_id: string; p_approve: boolean }
+        Returns: undefined
+      }
+      remove_child_parent: {
+        Args: { p_child_id: string; p_parent_id: string }
+        Returns: undefined
       }
       is_family_member: { Args: { p_family_id: string }; Returns: boolean }
       is_family_owner: { Args: { p_family_id: string }; Returns: boolean }

@@ -52,6 +52,7 @@ type Props = {
   familyYear: number
   ownerId: string
   childId: string | null
+  canManage?: boolean
   userId: string
   lists: List[]
   gifts: Gift[]
@@ -132,6 +133,7 @@ export function WishList({
   familyYear,
   ownerId,
   childId,
+  canManage = false,
   userId,
   lists,
   gifts,
@@ -145,7 +147,7 @@ export function WishList({
   releaseClaim,
   createTeamUp,
 }: Props) {
-  const own = ownerId === userId
+  const own = ownerId === userId || canManage
   const ownerLists = lists.filter(
     (list) => list.owner_id === ownerId && list.child_id === childId
   )
@@ -217,7 +219,7 @@ export function WishList({
         .from("wish_lists")
         .insert({
           family_id: familyId,
-          owner_id: userId,
+          owner_id: ownerId,
           child_id: childId,
           name,
         })
@@ -289,12 +291,12 @@ export function WishList({
             .from("gifts")
             .update(values)
             .eq("id", editingId)
-            .eq("owner_id", userId)
+            .eq("owner_id", ownerId)
             .eq("list_id", selectedList.id)
         : await client.from("gifts").insert({
             ...values,
             family_id: familyId,
-            owner_id: userId,
+            owner_id: ownerId,
             list_id: selectedList.id,
           })
       if (result.error) throw new Error(result.error.message)
@@ -323,7 +325,7 @@ export function WishList({
       const { error } = await client
         .from("gifts")
         .delete()
-        .eq("owner_id", userId)
+        .eq("owner_id", ownerId)
         .eq("list_id", selectedList.id)
         .in(
           "id",
@@ -353,7 +355,7 @@ export function WishList({
         .filter((gift) => !existing.has(gift.title))
         .map((gift) => ({
           family_id: familyId,
-          owner_id: userId,
+          owner_id: ownerId,
           list_id: selectedList.id,
           title: gift.title,
           url: webUrl(gift.link),
