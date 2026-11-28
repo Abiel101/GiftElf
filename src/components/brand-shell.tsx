@@ -1,4 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { Sparkles } from "lucide-react"
 
 import { PixelElf, PixelLogo, PixelTree } from "@/components/pixel-art"
@@ -6,19 +12,45 @@ import { PixelElf, PixelLogo, PixelTree } from "@/components/pixel-art"
 type BrandShellProps = {
   children: ReactNode
   variant?: "landing" | "app"
+  cachedProperties?: Record<string, string>
 }
 
-export function BrandShell({ children, variant = "landing" }: BrandShellProps) {
+export function BrandShell({
+  children,
+  variant = "landing",
+  cachedProperties,
+}: BrandShellProps) {
   return variant === "app" ? (
-    <AppShell>{children}</AppShell>
+    <AppShell cachedProperties={cachedProperties}>{children}</AppShell>
   ) : (
     <LandingShell>{children}</LandingShell>
   )
 }
 
-function AppShell({ children }: { children: ReactNode }) {
+function AppShell({
+  children,
+  cachedProperties,
+}: {
+  children: ReactNode
+  cachedProperties?: Record<string, string>
+}) {
+  const ref = useRef<HTMLElement>(null)
+
+  // Shown only while the session loads; cleanup runs before the dashboard applies live colors.
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element || !cachedProperties) return
+    for (const [name, value] of Object.entries(cachedProperties)) {
+      element.style.setProperty(name, value)
+    }
+    return () => {
+      for (const name of Object.keys(cachedProperties))
+        element.style.removeProperty(name)
+    }
+  }, [cachedProperties])
+
   return (
-    <main className="app-background relative min-h-dvh">
+    <main className="app-background relative min-h-dvh" ref={ref}>
       <div
         aria-hidden="true"
         className="snow-overlay pointer-events-none absolute inset-0 z-0"

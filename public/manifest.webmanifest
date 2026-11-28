@@ -1,0 +1,22 @@
+{
+  "name": "Gift Elf",
+  "short_name": "GiftElf",
+  "description": "Share Christmas wish lists and claim gifts with your family.",
+  "id": "/",
+  "start_url": "/tree",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#cf3342",
+  "theme_color": "#cf3342",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
