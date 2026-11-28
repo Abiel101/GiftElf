@@ -1,15 +1,10 @@
 import { useEffect, useState } from "react"
-import {
-  BrowserRouter,
-  Navigate,
-  Route,
-  Routes,
-  useLocation,
-} from "react-router-dom"
+import { BrowserRouter, Navigate, Route, useLocation } from "react-router-dom"
 import type { Session } from "@supabase/supabase-js"
 
 import { AuthPanel } from "@/components/auth-panel"
 import { BrandShell } from "@/components/brand-shell"
+import { PageTransitionRoutes } from "@/components/page-transition"
 import { PixelTree } from "@/components/pixel-art"
 import { FamilyDashboard } from "@/components/family-dashboard"
 import { SupabaseSetup } from "@/components/supabase-setup"
@@ -126,7 +121,7 @@ function AuthenticatedApp({ client }: AuthenticatedAppProps) {
   return (
     <BrandShell variant="app">
       <div className="space-y-5">
-        <Routes>
+        <PageTransitionRoutes>
           <Route path="/tree" element={dashboard} />
           <Route path="/family" element={dashboard} />
           <Route path="/profile" element={dashboard} />
@@ -152,7 +147,7 @@ function AuthenticatedApp({ client }: AuthenticatedAppProps) {
               />
             }
           />
-        </Routes>
+        </PageTransitionRoutes>
       </div>
     </BrandShell>
   )
