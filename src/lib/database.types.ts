@@ -8,7 +8,7 @@ type Table<Row, Insert, Update = Partial<Insert>> = {
 export type TreeTheme =
   "classic" | "tokyo-night" | "mist" | "amber" | "cyberpunk"
 export type AppTheme = "family" | TreeTheme
-export type AvatarIcon =
+export type OrnamentIcon =
   | "gift"
   | "bell"
   | "candy-cane"
@@ -21,8 +21,25 @@ export type AvatarIcon =
   | "heart"
   | "star"
 
-export type ChildIcon =
-  "gingerbread-boy" | "gingerbread-girl" | "snowman" | "reindeer" | "elf"
+export type PixelIcon =
+  | "gingerbread-boy"
+  | "gingerbread-girl"
+  | "snowman"
+  | "reindeer"
+  | "elf"
+  | "penguin"
+  | "bear"
+  | "angel"
+  | "nutcracker"
+  | "baker"
+  | "engineer"
+  | "computer-engineer"
+  | "electrical-engineer"
+  | "mechanic"
+  | "scientist"
+  | "astronaut"
+export type ChildIcon = PixelIcon
+export type AvatarIcon = OrnamentIcon | PixelIcon
 
 export type GiftCategory = "want" | "need" | "gift_card" | "nice_to_have"
 
@@ -36,6 +53,7 @@ export type Database = {
           avatar_color: string
           avatar_icon: AvatarIcon
           avatar_photo: string | null
+          has_children: boolean | null
           favorite_items: string[]
           things_they_like: string[]
           created_at: string
@@ -46,6 +64,7 @@ export type Database = {
           avatar_color?: string
           avatar_icon?: AvatarIcon
           avatar_photo?: string | null
+          has_children?: boolean | null
           favorite_items?: string[]
           things_they_like?: string[]
           created_at?: string
@@ -56,6 +75,7 @@ export type Database = {
           avatar_color?: string
           avatar_icon?: AvatarIcon
           avatar_photo?: string | null
+          has_children?: boolean | null
           favorite_items?: string[]
           things_they_like?: string[]
           created_at?: string

@@ -30,7 +30,12 @@ import { QRCodeSVG } from "qrcode.react"
 import { NavLink, useLocation, useNavigate, useParams } from "react-router-dom"
 import type { User } from "@supabase/supabase-js"
 
-import { CHILD_ICONS, ChildAvatar } from "@/components/child-avatar"
+import {
+  AvatarGlyph,
+  CHILD_ICONS,
+  ChildAvatar,
+  isPixelIcon,
+} from "@/components/child-avatar"
 import { FamilyTree } from "@/components/family-tree"
 import { InviteScanner } from "@/components/invite-scanner"
 import { WishList } from "@/components/wish-list"
@@ -443,7 +448,8 @@ export function FamilyDashboard({
       new URLSearchParams(window.location.search).has("join") ? "join" : null
   )
   const [childName, setChildName] = useState("")
-  const [editingChildId, setEditingChildId] = useState("")
+  const [hasChildren, setHasChildren] = useState<boolean | null>(null)
+  const [profileTab, setProfileTab] = useState("details")
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [ownerInvite, setOwnerInvite] = useState<FamilyInviteSecret | null>(
     null
@@ -504,7 +510,6 @@ export function FamilyDashboard({
   )
   const previousFamily = families[activeFamilyIndex - 1]
   const nextFamily = families[activeFamilyIndex + 1]
-  const AccountIcon = ORNAMENT_ICONS[avatarIcon]
   const inviteExpired = ownerInvite
     ? new Date(ownerInvite.invite_code_expires_at).getTime() <= clock
     : false
@@ -579,6 +584,10 @@ export function FamilyDashboard({
   )
   const isOwnProfileArea =
     view === "profile" || (view === "list" && listOwnerId === user.id)
+  const myChildren = details.children.filter(
+    (child) => child.parent_id === user.id
+  )
+  const showChildrenTab = hasChildren === true || myChildren.length > 0
   const showTeamUpsTab =
     Boolean(activeFamily) &&
     myTeamUps.length > 0 &&
@@ -626,7 +635,7 @@ export function FamilyDashboard({
       client
         .from("profiles")
         .select(
-          "display_name,avatar_color,avatar_icon,avatar_photo,favorite_items,things_they_like"
+          "display_name,avatar_color,avatar_icon,avatar_photo,has_children,favorite_items,things_they_like"
         )
         .eq("id", user.id)
         .maybeSingle(),
@@ -647,6 +656,7 @@ export function FamilyDashboard({
         setAvatarColor(profileResult.data?.avatar_color ?? ORNAMENT_COLORS[0])
         setAvatarIcon(profileResult.data?.avatar_icon ?? "gift")
         setAvatarPhoto(profileResult.data?.avatar_photo ?? null)
+        setHasChildren(profileResult.data?.has_children ?? null)
         setFavoriteItems(profileResult.data?.favorite_items.join(", ") ?? "")
         setThingsTheyLike(profileResult.data?.things_they_like.join(", ") ?? "")
         setBirthYear(privateResult.data?.birth_year?.toString() ?? "")
@@ -1314,6 +1324,20 @@ export function FamilyDashboard({
     }
   }
 
+  async function answerHasChildren(value: boolean) {
+    const previous = hasChildren
+    setHasChildren(value)
+    if (value) setProfileTab("children")
+    const { error } = await client
+      .from("profiles")
+      .update({ has_children: value })
+      .eq("id", user.id)
+    if (error) {
+      setHasChildren(previous)
+      reportError(new Error(error.message))
+    }
+  }
+
   async function removeChild(child: ChildRow) {
     if (!activeFamily || child.parent_id !== user.id) return
     if (
@@ -1576,7 +1600,6 @@ export function FamilyDashboard({
     setOwnerInvite(null)
     clearFamilyDetails()
     setChildName("")
-    setEditingChildId("")
     setActiveFamilyId(id)
   }
 
@@ -1699,9 +1722,9 @@ export function FamilyDashboard({
                   src={avatarPhoto}
                 />
               ) : (
-                <AccountIcon
-                  aria-hidden="true"
+                <AvatarGlyph
                   className="size-5 text-[#171717]"
+                  icon={avatarIcon}
                 />
               )}
             </span>
@@ -2450,8 +2473,6 @@ export function FamilyDashboard({
                 className="grid grid-cols-3 items-start gap-3 pt-2 sm:flex sm:flex-wrap sm:gap-4"
               >
                 {details.members.map((member) => {
-                  const Icon =
-                    ORNAMENT_ICONS[member.avatar_icon] ?? ORNAMENT_ICONS.gift
                   return (
                     <div className="contents" key={member.id}>
                       <button
@@ -2467,9 +2488,13 @@ export function FamilyDashboard({
                           <AvatarFallback
                             style={{ backgroundColor: member.avatar_color }}
                           >
-                            <Icon
-                              aria-hidden="true"
-                              className="size-8 text-[#171717]"
+                            <AvatarGlyph
+                              className={
+                                isPixelIcon(member.avatar_icon)
+                                  ? "size-12 sm:size-14"
+                                  : "size-8 text-[#171717]"
+                              }
+                              icon={member.avatar_icon}
                             />
                           </AvatarFallback>
                         </Avatar>
@@ -2535,15 +2560,11 @@ export function FamilyDashboard({
                               {member.id === user.id ? (
                                 <div className="mt-1 flex flex-wrap justify-center gap-x-2 text-xs text-muted-foreground">
                                   <button
-                                    aria-expanded={editingChildId === child.id}
                                     className="underline"
-                                    onClick={() =>
-                                      setEditingChildId(
-                                        editingChildId === child.id
-                                          ? ""
-                                          : child.id
-                                      )
-                                    }
+                                    onClick={() => {
+                                      setProfileTab("children")
+                                      navigate("/profile")
+                                    }}
                                     type="button"
                                   >
                                     Customize
@@ -2617,164 +2638,6 @@ export function FamilyDashboard({
                   </p>
                 )}
               </div>
-              {details.children
-                .filter((child) => child.parent_id === user.id)
-                .map((child) => {
-                  const links = details.childParents.filter(
-                    (link) => link.child_id === child.id
-                  )
-                  const nameOf = (id: string) =>
-                    memberById.get(id)?.display_name ?? "A family member"
-                  const editing = editingChildId === child.id
-                  if (!editing && !links.length) return null
-                  return (
-                    <section
-                      aria-label={`${child.display_name} settings`}
-                      className="space-y-3 rounded-xl border border-border p-4"
-                      key={child.id}
-                    >
-                      <h3 className="text-sm font-semibold text-lighter-black">
-                        {child.display_name}
-                      </h3>
-                      {editing && (
-                        <div className="space-y-3">
-                          <div className="flex flex-wrap gap-2">
-                            {CHILD_ICONS.map((option) => (
-                              <button
-                                aria-label={option.label}
-                                aria-pressed={
-                                  child.avatar_icon === option.value
-                                }
-                                className={`flex size-14 items-center justify-center rounded-lg border ${child.avatar_icon === option.value ? "border-accent-red ring-2 ring-accent-red/30" : "border-border"}`}
-                                disabled={pendingId === child.id}
-                                key={option.value}
-                                onClick={() =>
-                                  void updateChild(child, {
-                                    avatar_icon: option.value,
-                                  })
-                                }
-                                style={{ backgroundColor: child.avatar_color }}
-                                type="button"
-                              >
-                                <ChildAvatar
-                                  className="size-9"
-                                  icon={option.value}
-                                />
-                              </button>
-                            ))}
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {ORNAMENT_COLORS.map((color) => (
-                              <button
-                                aria-label={`Background ${color}`}
-                                aria-pressed={child.avatar_color === color}
-                                className={`size-8 rounded-full border ${child.avatar_color === color ? "border-accent-red ring-2 ring-accent-red/30" : "border-black/20"}`}
-                                disabled={pendingId === child.id}
-                                key={color}
-                                onClick={() =>
-                                  void updateChild(child, {
-                                    avatar_color: color,
-                                  })
-                                }
-                                style={{ backgroundColor: color }}
-                                type="button"
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {links.map((link) => (
-                        <div
-                          className="flex flex-wrap items-center gap-2 text-sm"
-                          key={link.parent_id}
-                        >
-                          <span className="min-w-0 flex-1">
-                            {link.status === "pending"
-                              ? `${nameOf(link.parent_id)} asked to be a parent of ${child.display_name}.`
-                              : `${nameOf(link.parent_id)} is also a parent.`}
-                          </span>
-                          {link.status === "pending" && (
-                            <Button
-                              disabled={pendingId === child.id}
-                              onClick={() =>
-                                void changeChildParent(
-                                  child,
-                                  {
-                                    type: "respond",
-                                    parentId: link.parent_id,
-                                    approve: true,
-                                  },
-                                  `${nameOf(link.parent_id)} can now manage ${child.display_name}'s lists.`
-                                )
-                              }
-                              size="sm"
-                              type="button"
-                            >
-                              Approve
-                            </Button>
-                          )}
-                          <Button
-                            disabled={pendingId === child.id}
-                            onClick={() =>
-                              void (link.status === "pending"
-                                ? changeChildParent(
-                                    child,
-                                    {
-                                      type: "respond",
-                                      parentId: link.parent_id,
-                                      approve: false,
-                                    },
-                                    "Request declined."
-                                  )
-                                : changeChildParent(
-                                    child,
-                                    {
-                                      type: "remove",
-                                      parentId: link.parent_id,
-                                    },
-                                    `${nameOf(link.parent_id)} was removed.`
-                                  ))
-                            }
-                            size="sm"
-                            type="button"
-                            variant="outline"
-                          >
-                            {link.status === "pending" ? "Decline" : "Remove"}
-                          </Button>
-                        </div>
-                      ))}
-                    </section>
-                  )
-                })}
-              <details className="border-t border-border pt-3">
-                <summary className="cursor-pointer text-sm font-semibold text-lighter-black">
-                  Add my child
-                </summary>
-                <form
-                  className="mt-4 flex flex-wrap gap-2"
-                  onSubmit={(event) => void addChild(event)}
-                >
-                  <Input
-                    aria-label="Child's name"
-                    className="max-w-xs rounded-lg"
-                    maxLength={80}
-                    onChange={(event) => setChildName(event.target.value)}
-                    placeholder="Child's name"
-                    value={childName}
-                  />
-                  <Button
-                    disabled={isSubmitting}
-                    type="submit"
-                    variant="outline"
-                  >
-                    <Plus aria-hidden="true" /> Add my child
-                  </Button>
-                </form>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Children are visible only in this family. You manage their
-                  lists.
-                </p>
-              </details>
             </section>
           )}
           {familyAction && (
@@ -2911,7 +2774,12 @@ export function FamilyDashboard({
             {view === "profile" && (
               <Tabs
                 className="space-y-4 rounded-2xl bg-white p-5 shadow-lg"
-                defaultValue="details"
+                onValueChange={(value) => setProfileTab(String(value))}
+                value={
+                  profileTab === "children" && !showChildrenTab
+                    ? "details"
+                    : profileTab
+                }
               >
                 <div>
                   <h2 className="text-xl font-bold text-lighter-black">
@@ -2937,6 +2805,14 @@ export function FamilyDashboard({
                   >
                     Appearance
                   </TabsTrigger>
+                  {showChildrenTab && (
+                    <TabsTrigger
+                      className="rounded-md px-3 py-2 text-sm"
+                      value="children"
+                    >
+                      Children
+                    </TabsTrigger>
+                  )}
                   <TabsTrigger
                     className="rounded-md px-3 py-2 text-sm"
                     value="family-fun"
@@ -2953,6 +2829,30 @@ export function FamilyDashboard({
                       Your birth year stays private; sharing an age label is
                       optional.
                     </p>
+                    <fieldset className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                      <legend className="mb-1 text-sm font-semibold text-lighter-black">
+                        Do you have children?
+                      </legend>
+                      {[true, false].map((answer) => (
+                        <Button
+                          aria-pressed={hasChildren === answer}
+                          disabled={answer === false && myChildren.length > 0}
+                          key={String(answer)}
+                          onClick={() => void answerHasChildren(answer)}
+                          size="sm"
+                          type="button"
+                          variant={
+                            hasChildren === answer ? "default" : "outline"
+                          }
+                        >
+                          {answer ? "Yes" : "No"}
+                        </Button>
+                      ))}
+                      <span className="text-xs text-muted-foreground">
+                        Answer yes to add children and customize their profiles
+                        in the Children tab.
+                      </span>
+                    </fieldset>
                     <Input
                       aria-label="Display name"
                       className="h-11 rounded-lg px-3"
@@ -2990,30 +2890,36 @@ export function FamilyDashboard({
                     />
                     <div className="space-y-2 sm:col-span-2">
                       <p className="text-sm font-semibold text-lighter-black">
-                        Your ornament
+                        Your ornament or pixel character
                       </p>
                       <div className="flex flex-wrap gap-2">
-                        {(Object.keys(ORNAMENT_ICONS) as AvatarIcon[]).map(
-                          (key) => {
-                            const Icon = ORNAMENT_ICONS[key]
-                            return (
-                              <button
-                                aria-label={`Ornament icon ${key}`}
-                                aria-pressed={avatarIcon === key}
-                                className={`flex size-10 items-center justify-center rounded-lg border ${avatarIcon === key ? "border-accent-red ring-2 ring-accent-red/30" : "border-border"}`}
-                                key={key}
-                                onClick={() => setAvatarIcon(key)}
-                                style={{ backgroundColor: avatarColor }}
-                                type="button"
-                              >
-                                <Icon
-                                  aria-hidden="true"
-                                  className="size-5 text-white"
-                                />
-                              </button>
-                            )
-                          }
-                        )}
+                        {(
+                          [
+                            ...Object.keys(ORNAMENT_ICONS),
+                            ...CHILD_ICONS.map((option) => option.value),
+                          ] as AvatarIcon[]
+                        ).map((key) => {
+                          return (
+                            <button
+                              aria-label={`Ornament icon ${key}`}
+                              aria-pressed={avatarIcon === key}
+                              className={`flex size-10 items-center justify-center rounded-lg border ${avatarIcon === key ? "border-accent-red ring-2 ring-accent-red/30" : "border-border"}`}
+                              key={key}
+                              onClick={() => setAvatarIcon(key)}
+                              style={{ backgroundColor: avatarColor }}
+                              type="button"
+                            >
+                              <AvatarGlyph
+                                className={
+                                  isPixelIcon(key)
+                                    ? "size-7"
+                                    : "size-5 text-white"
+                                }
+                                icon={key}
+                              />
+                            </button>
+                          )
+                        })}
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {ORNAMENT_COLORS.map((color) => (
@@ -3036,9 +2942,13 @@ export function FamilyDashboard({
                           <AvatarFallback
                             style={{ backgroundColor: avatarColor }}
                           >
-                            <AccountIcon
-                              aria-hidden="true"
-                              className="size-7 text-white"
+                            <AvatarGlyph
+                              className={
+                                isPixelIcon(avatarIcon)
+                                  ? "size-10"
+                                  : "size-7 text-white"
+                              }
+                              icon={avatarIcon}
                             />
                           </AvatarFallback>
                         </Avatar>
@@ -3119,6 +3029,224 @@ export function FamilyDashboard({
                       ))}
                     </div>
                   </fieldset>
+                </TabsContent>
+                <TabsContent value="children">
+                  <div className="space-y-4">
+                    <p className="text-sm text-muted-foreground">
+                      Children are visible only in{" "}
+                      {activeFamily
+                        ? `${activeFamily.name} · ${activeFamily.year}`
+                        : "the selected family"}
+                      . You manage their lists.
+                    </p>
+                    {!activeFamily && (
+                      <p className="text-sm text-muted-foreground">
+                        Create or join a family to add your children.
+                      </p>
+                    )}
+                    {activeFamily && (
+                      <>
+                        {details.children
+                          .filter((child) => child.parent_id === user.id)
+                          .map((child) => {
+                            const links = details.childParents.filter(
+                              (link) => link.child_id === child.id
+                            )
+                            const nameOf = (id: string) =>
+                              memberById.get(id)?.display_name ??
+                              "A family member"
+
+                            return (
+                              <section
+                                aria-label={`${child.display_name} settings`}
+                                className="space-y-3 rounded-xl border border-border p-4"
+                                key={child.id}
+                              >
+                                <h3 className="text-sm font-semibold text-lighter-black">
+                                  {child.display_name}
+                                </h3>
+                                {
+                                  <div className="space-y-3">
+                                    <div className="flex flex-wrap gap-2">
+                                      {CHILD_ICONS.map((option) => (
+                                        <button
+                                          aria-label={option.label}
+                                          aria-pressed={
+                                            child.avatar_icon === option.value
+                                          }
+                                          className={`flex size-14 items-center justify-center rounded-lg border ${child.avatar_icon === option.value ? "border-accent-red ring-2 ring-accent-red/30" : "border-border"}`}
+                                          disabled={pendingId === child.id}
+                                          key={option.value}
+                                          onClick={() =>
+                                            void updateChild(child, {
+                                              avatar_icon: option.value,
+                                            })
+                                          }
+                                          style={{
+                                            backgroundColor: child.avatar_color,
+                                          }}
+                                          type="button"
+                                        >
+                                          <ChildAvatar
+                                            className="size-9"
+                                            icon={option.value}
+                                          />
+                                        </button>
+                                      ))}
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                      {ORNAMENT_COLORS.map((color) => (
+                                        <button
+                                          aria-label={`Background ${color}`}
+                                          aria-pressed={
+                                            child.avatar_color === color
+                                          }
+                                          className={`size-8 rounded-full border ${child.avatar_color === color ? "border-accent-red ring-2 ring-accent-red/30" : "border-black/20"}`}
+                                          disabled={pendingId === child.id}
+                                          key={color}
+                                          onClick={() =>
+                                            void updateChild(child, {
+                                              avatar_color: color,
+                                            })
+                                          }
+                                          style={{ backgroundColor: color }}
+                                          type="button"
+                                        />
+                                      ))}
+                                    </div>
+                                  </div>
+                                }
+                                <Button
+                                  aria-label={`Remove ${child.display_name}`}
+                                  disabled={pendingId === child.id}
+                                  onClick={() => void removeChild(child)}
+                                  size="sm"
+                                  type="button"
+                                  variant="outline"
+                                >
+                                  <Trash2 aria-hidden="true" /> Remove
+                                </Button>
+                                {links.map((link) => (
+                                  <div
+                                    className="flex flex-wrap items-center gap-2 text-sm"
+                                    key={link.parent_id}
+                                  >
+                                    <span className="min-w-0 flex-1">
+                                      {link.status === "pending"
+                                        ? `${nameOf(link.parent_id)} asked to be a parent of ${child.display_name}.`
+                                        : `${nameOf(link.parent_id)} is also a parent.`}
+                                    </span>
+                                    {link.status === "pending" && (
+                                      <Button
+                                        disabled={pendingId === child.id}
+                                        onClick={() =>
+                                          void changeChildParent(
+                                            child,
+                                            {
+                                              type: "respond",
+                                              parentId: link.parent_id,
+                                              approve: true,
+                                            },
+                                            `${nameOf(link.parent_id)} can now manage ${child.display_name}'s lists.`
+                                          )
+                                        }
+                                        size="sm"
+                                        type="button"
+                                      >
+                                        Approve
+                                      </Button>
+                                    )}
+                                    <Button
+                                      disabled={pendingId === child.id}
+                                      onClick={() =>
+                                        void (link.status === "pending"
+                                          ? changeChildParent(
+                                              child,
+                                              {
+                                                type: "respond",
+                                                parentId: link.parent_id,
+                                                approve: false,
+                                              },
+                                              "Request declined."
+                                            )
+                                          : changeChildParent(
+                                              child,
+                                              {
+                                                type: "remove",
+                                                parentId: link.parent_id,
+                                              },
+                                              `${nameOf(link.parent_id)} was removed.`
+                                            ))
+                                      }
+                                      size="sm"
+                                      type="button"
+                                      variant="outline"
+                                    >
+                                      {link.status === "pending"
+                                        ? "Decline"
+                                        : "Remove"}
+                                    </Button>
+                                  </div>
+                                ))}
+                              </section>
+                            )
+                          })}
+                        <details className="border-t border-border pt-3">
+                          <summary className="cursor-pointer text-sm font-semibold text-lighter-black">
+                            Add my child
+                          </summary>
+                          <form
+                            className="mt-4 flex flex-wrap gap-2"
+                            onSubmit={(event) => void addChild(event)}
+                          >
+                            <Input
+                              aria-label="Child's name"
+                              className="max-w-xs rounded-lg"
+                              maxLength={80}
+                              onChange={(event) =>
+                                setChildName(event.target.value)
+                              }
+                              placeholder="Child's name"
+                              value={childName}
+                            />
+                            <Button
+                              disabled={isSubmitting}
+                              type="submit"
+                              variant="outline"
+                            >
+                              <Plus aria-hidden="true" /> Add my child
+                            </Button>
+                          </form>
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            Children are visible only in this family. You manage
+                            their lists.
+                          </p>
+                        </details>
+                        <form
+                          className="flex flex-wrap gap-2"
+                          onSubmit={(event) => void addChild(event)}
+                        >
+                          <Input
+                            aria-label="Child's name"
+                            className="max-w-xs rounded-lg"
+                            maxLength={80}
+                            onChange={(event) =>
+                              setChildName(event.target.value)
+                            }
+                            placeholder="Child's name"
+                            value={childName}
+                          />
+                          <Button
+                            disabled={isSubmitting}
+                            type="submit"
+                            variant="outline"
+                          >
+                            <Plus aria-hidden="true" /> Add my child
+                          </Button>
+                        </form>
+                      </>
+                    )}
+                  </div>
                 </TabsContent>
                 <TabsContent value="family-fun">
                   <div className="space-y-3">

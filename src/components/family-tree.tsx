@@ -1,13 +1,13 @@
 import type { CSSProperties } from "react"
 import { Star } from "lucide-react"
 
-import { ChildAvatar } from "@/components/child-avatar"
-import type { AppTheme, AvatarIcon, ChildIcon } from "@/lib/database.types"
 import {
-  ORNAMENT_ICONS,
-  PERSONAL_TREE_THEMES,
-  type TreeThemeDef,
-} from "@/lib/tree-theme"
+  AvatarGlyph,
+  ChildAvatar,
+  isPixelIcon,
+} from "@/components/child-avatar"
+import type { AppTheme, AvatarIcon, ChildIcon } from "@/lib/database.types"
+import { PERSONAL_TREE_THEMES, type TreeThemeDef } from "@/lib/tree-theme"
 
 export type TreeMember = {
   id: string
@@ -185,7 +185,6 @@ export function FamilyTree({
         const halfWidth = 10 + (y - 12) * 0.42
         return Array.from({ length: rowSize }, (_, column) => {
           const member = members[index++]
-          const Icon = ORNAMENT_ICONS[member.avatar_icon] ?? ORNAMENT_ICONS.gift
           const x =
             rows.length > 3
               ? 50 + (rowIndex % 2 === 0 ? -0.5 : 0.5) * halfWidth
@@ -218,9 +217,9 @@ export function FamilyTree({
                     src={member.avatar_photo}
                   />
                 ) : (
-                  <Icon
-                    aria-hidden="true"
-                    className="size-4 text-white sm:size-6"
+                  <AvatarGlyph
+                    className={`${isPixelIcon(member.avatar_icon) ? "size-5 sm:size-8" : "size-4 text-white sm:size-6"}`}
+                    icon={member.avatar_icon}
                   />
                 )}
               </span>

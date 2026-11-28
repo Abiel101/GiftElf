@@ -559,24 +559,6 @@ export function WishList({
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="List"
-              id="wish-list-select"
-              className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-white px-3 text-sm sm:flex-none"
-              value={selectedList.id}
-              onChange={(event) => {
-                setListId(event.target.value)
-                setSelected([])
-                setFormOpen(false)
-                setEditingId(null)
-              }}
-            >
-              {ownerLists.map((list) => (
-                <option key={list.id} value={list.id}>
-                  {list.name}
-                </option>
-              ))}
-            </select>
             {own && (
               <Button
                 onClick={() => {
@@ -597,25 +579,61 @@ export function WishList({
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          <Tabs
-            className="overflow-x-auto"
-            onValueChange={(value) => setCategoryFilter(String(value))}
-            value={categoryFilter}
-          >
-            <TabsList className="h-auto flex-wrap">
-              <TabsTrigger value="all">All</TabsTrigger>
-              {categories.map((category) => (
-                <TabsTrigger key={category.value} value={category.value}>
-                  {category.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          {ownerLists.length > 1 ? (
+            <Tabs
+              className="overflow-x-auto"
+              onValueChange={(value) => {
+                setListId(String(value))
+                setSelected([])
+                setFormOpen(false)
+                setEditingId(null)
+              }}
+              value={selectedList.id}
+            >
+              <TabsList aria-label="Lists" className="h-auto flex-wrap">
+                {ownerLists.map((list) => (
+                  <TabsTrigger key={list.id} value={list.id}>
+                    {list.name}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          ) : (
+            <Tabs
+              className="overflow-x-auto"
+              onValueChange={(value) => setCategoryFilter(String(value))}
+              value={categoryFilter}
+            >
+              <TabsList className="h-auto flex-wrap">
+                <TabsTrigger value="all">All</TabsTrigger>
+                {categories.map((category) => (
+                  <TabsTrigger key={category.value} value={category.value}>
+                    {category.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          )}
           <details className="group rounded-xl bg-muted/60 px-3 py-2">
             <summary className="cursor-pointer text-sm font-semibold">
               Filters &amp; list options
             </summary>
             <div className="mt-3 flex flex-wrap items-center gap-2">
+              {ownerLists.length > 1 && (
+                <select
+                  aria-label="Filter by category"
+                  className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
+                  onChange={(event) => setCategoryFilter(event.target.value)}
+                  value={categoryFilter}
+                >
+                  <option value="all">All categories</option>
+                  {categories.map((category) => (
+                    <option key={category.value} value={category.value}>
+                      {category.label}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select
                 aria-label="Filter by price"
                 className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
