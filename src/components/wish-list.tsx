@@ -674,87 +674,102 @@ export function WishList({
               </form>
             )}
           </details>
-          {own && formOpen && (
-            <form
-              className="grid gap-3 rounded-xl bg-muted p-4 sm:grid-cols-2"
-              onSubmit={(event) => void saveGift(event)}
-            >
-              <Input
-                aria-label="Product link"
-                className="sm:col-span-2"
-                placeholder="Paste a product link (Amazon, eBay, any store) to auto-fill"
-                type="url"
-                value={form.url}
-                onChange={(event) =>
-                  setForm({ ...form, url: event.target.value })
-                }
-              />
-              <Input
-                aria-label="Item name"
-                maxLength={120}
-                placeholder="Item name (auto-filled from link, required without one)"
-                value={form.title}
-                onChange={(event) =>
-                  setForm({ ...form, title: event.target.value })
-                }
-              />
-              <Input
-                aria-label="Image link"
-                placeholder="Image link (optional)"
-                value={form.image}
-                onChange={(event) =>
-                  setForm({ ...form, image: event.target.value })
-                }
-              />
-              <Input
-                aria-label="Price in dollars"
-                min="0"
-                placeholder="Price ($, optional)"
-                step="0.01"
-                type="number"
-                value={form.price}
-                onChange={(event) =>
-                  setForm({ ...form, price: event.target.value })
-                }
-              />
-              <select
-                aria-label="Category"
-                className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
-                value={form.category}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    category: event.target.value as GiftCategory,
-                  })
-                }
+          {own && (
+            <Sheet open={formOpen} onOpenChange={setFormOpen}>
+              <SheetContent
+                className="mx-auto max-h-[90dvh] w-full max-w-xl rounded-t-2xl"
+                side="bottom"
               >
-                {categories.map((category) => (
-                  <option key={category.value} value={category.value}>
-                    {category.label}
-                  </option>
-                ))}
-              </select>
-              <Input
-                aria-label="Description"
-                placeholder="Description or note"
-                value={form.notes}
-                onChange={(event) =>
-                  setForm({ ...form, notes: event.target.value })
-                }
-              />
-              <div className="flex gap-2">
-                <Button disabled={busy} type="submit">
-                  {editingId ? "Save changes" : "Add to list"}
-                </Button>
-                <Button
-                  onClick={() => setFormOpen(false)}
-                  type="button"
-                  variant="outline"
+                <SheetHeader>
+                  <SheetTitle className="text-lg font-bold">
+                    {editingId ? "Edit item" : "Add an item"}
+                  </SheetTitle>
+                  <SheetDescription>
+                    Paste a product link to auto-fill the details, or enter them
+                    yourself.
+                  </SheetDescription>
+                </SheetHeader>
+                <form
+                  className="grid gap-3 overflow-y-auto px-4 pb-4"
+                  onSubmit={(event) => void saveGift(event)}
                 >
-                  Cancel
-                </Button>
-              </div>
-            </form>
+                  <Input
+                    aria-label="Product link"
+                    placeholder="Paste a product link (Amazon, eBay, any store)"
+                    type="url"
+                    value={form.url}
+                    onChange={(event) =>
+                      setForm({ ...form, url: event.target.value })
+                    }
+                  />
+                  <Input
+                    aria-label="Item name"
+                    maxLength={120}
+                    placeholder="Item name (required without a link)"
+                    value={form.title}
+                    onChange={(event) =>
+                      setForm({ ...form, title: event.target.value })
+                    }
+                  />
+                  <Input
+                    aria-label="Image link"
+                    placeholder="Image link (optional)"
+                    value={form.image}
+                    onChange={(event) =>
+                      setForm({ ...form, image: event.target.value })
+                    }
+                  />
+                  <Input
+                    aria-label="Price in dollars"
+                    min="0"
+                    placeholder="Price ($, optional)"
+                    step="0.01"
+                    type="number"
+                    value={form.price}
+                    onChange={(event) =>
+                      setForm({ ...form, price: event.target.value })
+                    }
+                  />
+                  <select
+                    aria-label="Category"
+                    className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
+                    value={form.category}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        category: event.target.value as GiftCategory,
+                      })
+                    }
+                  >
+                    {categories.map((category) => (
+                      <option key={category.value} value={category.value}>
+                        {category.label}
+                      </option>
+                    ))}
+                  </select>
+                  <Input
+                    aria-label="Description"
+                    placeholder="Description or note"
+                    value={form.notes}
+                    onChange={(event) =>
+                      setForm({ ...form, notes: event.target.value })
+                    }
+                  />
+                  <div className="flex gap-2">
+                    <Button disabled={busy} type="submit">
+                      {editingId ? "Save changes" : "Add to list"}
+                    </Button>
+                    <Button
+                      onClick={() => setFormOpen(false)}
+                      type="button"
+                      variant="outline"
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </form>
+              </SheetContent>
+            </Sheet>
           )}
           <div className="rounded-xl border border-border">
             <Table>
