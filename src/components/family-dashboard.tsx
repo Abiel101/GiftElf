@@ -30,6 +30,7 @@ import { QRCodeSVG } from "qrcode.react"
 import { NavLink, useLocation, useNavigate, useParams } from "react-router-dom"
 import type { User } from "@supabase/supabase-js"
 
+import { CHILD_ICONS, ChildAvatar } from "@/components/child-avatar"
 import { FamilyTree } from "@/components/family-tree"
 import { InviteScanner } from "@/components/invite-scanner"
 import { WishList } from "@/components/wish-list"
@@ -70,6 +71,8 @@ type MemberRow = Database["public"]["Tables"]["family_members"]["Row"]
 type GiftRow = Database["public"]["Tables"]["gifts"]["Row"]
 type WishListRow = Database["public"]["Tables"]["wish_lists"]["Row"]
 type ChildRow = Database["public"]["Tables"]["family_children"]["Row"]
+type ChildParentRow =
+  Database["public"]["Tables"]["family_child_parents"]["Row"]
 type ClaimRow = Database["public"]["Tables"]["claims"]["Row"]
 type TeamUpRow = Database["public"]["Tables"]["team_ups"]["Row"]
 type TeamUpMemberRow = Database["public"]["Tables"]["team_up_members"]["Row"]
@@ -97,6 +100,7 @@ type FamilyDetails = {
   gifts: GiftRow[]
   lists: WishListRow[]
   children: ChildRow[]
+  childParents: ChildParentRow[]
   members: FamilyProfile[]
   invites: InviteRow[]
   claims: ClaimRow[]
@@ -276,6 +280,7 @@ async function fetchFamilyDetails(
     giftResult,
     listResult,
     childResult,
+    childParentResult,
     memberResult,
     inviteResult,
     claimResult,
@@ -297,6 +302,11 @@ async function fetchFamilyDetails(
       .select("*")
       .eq("family_id", familyId)
       .order("created_at"),
+    client
+      .from("family_child_parents")
+      .select("*")
+      .eq("family_id", familyId)
+      .order("requested_at"),
     client
       .from("family_members")
       .select("*")
@@ -320,6 +330,7 @@ async function fetchFamilyDetails(
     giftResult,
     listResult,
     childResult,
+    childParentResult,
     memberResult,
     inviteResult,
     claimResult,
@@ -332,6 +343,7 @@ async function fetchFamilyDetails(
     giftResult.data === null ||
     listResult.data === null ||
     childResult.data === null ||
+    childParentResult.data === null ||
     memberResult.data === null ||
     inviteResult.data === null ||
     claimResult.data === null ||
@@ -383,6 +395,7 @@ async function fetchFamilyDetails(
     gifts: giftResult.data,
     lists: listResult.data,
     children: childResult.data,
+    childParents: childParentResult.data,
     members,
     invites: inviteResult.data,
     claims: claimResult.data,
@@ -402,6 +415,7 @@ export function FamilyDashboard({
     gifts: [],
     lists: [],
     children: [],
+    childParents: [],
     members: [],
     invites: [],
     claims: [],
@@ -429,6 +443,7 @@ export function FamilyDashboard({
       new URLSearchParams(window.location.search).has("join") ? "join" : null
   )
   const [childName, setChildName] = useState("")
+  const [editingChildId, setEditingChildId] = useState("")
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [ownerInvite, setOwnerInvite] = useState<FamilyInviteSecret | null>(
     null
@@ -575,6 +590,7 @@ export function FamilyDashboard({
       gifts: [],
       lists: [],
       children: [],
+      childParents: [],
       members: [],
       invites: [],
       claims: [],
@@ -748,6 +764,19 @@ export function FamilyDashboard({
           event: "*",
           schema: "public",
           table: "family_children",
+          filter: `family_id=eq.${activeFamilyId}`,
+        },
+        () =>
+          void refreshDetails(activeFamilyId).catch((error: unknown) =>
+            notifyError(messageFromError(error))
+          )
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "family_child_parents",
           filter: `family_id=eq.${activeFamilyId}`,
         },
         () =>
@@ -1311,6 +1340,61 @@ export function FamilyDashboard({
     }
   }
 
+  async function updateChild(
+    child: ChildRow,
+    values: Partial<Pick<ChildRow, "avatar_color" | "avatar_icon">>
+  ) {
+    if (!activeFamily || child.parent_id !== user.id) return
+    setPendingId(child.id)
+    try {
+      const { error } = await client
+        .from("family_children")
+        .update(values)
+        .eq("id", child.id)
+        .eq("parent_id", user.id)
+      if (error) throw new Error(error.message)
+      await refreshDetails(activeFamily.id)
+    } catch (error) {
+      reportError(error)
+    } finally {
+      setPendingId("")
+    }
+  }
+
+  async function changeChildParent(
+    child: ChildRow,
+    action:
+      | { type: "request" }
+      | { type: "respond"; parentId: string; approve: boolean }
+      | { type: "remove"; parentId: string },
+    message: string
+  ) {
+    if (!activeFamily) return
+    setPendingId(child.id)
+    try {
+      const { error } =
+        action.type === "request"
+          ? await client.rpc("request_child_parent", { p_child_id: child.id })
+          : action.type === "respond"
+            ? await client.rpc("respond_child_parent_request", {
+                p_child_id: child.id,
+                p_parent_id: action.parentId,
+                p_approve: action.approve,
+              })
+            : await client.rpc("remove_child_parent", {
+                p_child_id: child.id,
+                p_parent_id: action.parentId,
+              })
+      if (error) throw new Error(error.message)
+      await refreshDetails(activeFamily.id)
+      notifySuccess(message)
+    } catch (error) {
+      reportError(error)
+    } finally {
+      setPendingId("")
+    }
+  }
+
   async function claimGift(giftId: string) {
     setPendingId(giftId)
     try {
@@ -1474,8 +1558,9 @@ export function FamilyDashboard({
       .map((child) => ({
         id: child.id,
         display_name: child.display_name,
-        avatar_color: member.avatar_color,
+        avatar_color: child.avatar_color,
         avatar_icon: member.avatar_icon,
+        child_icon: child.avatar_icon,
         parentName: member.display_name,
       })),
   ])
@@ -1491,6 +1576,7 @@ export function FamilyDashboard({
     setOwnerInvite(null)
     clearFamilyDetails()
     setChildName("")
+    setEditingChildId("")
     setActiveFamilyId(id)
   }
 
@@ -2361,7 +2447,7 @@ export function FamilyDashboard({
               </div>
               <div
                 aria-label="Family members"
-                className="flex flex-wrap items-start gap-4 pt-2"
+                className="grid grid-cols-3 items-start gap-3 pt-2 sm:flex sm:flex-wrap sm:gap-4"
               >
                 {details.members.map((member) => {
                   const Icon =
@@ -2370,7 +2456,7 @@ export function FamilyDashboard({
                     <div className="contents" key={member.id}>
                       <button
                         aria-label={`${member.display_name}'s wish lists`}
-                        className="flex w-28 flex-col items-center gap-1 text-center text-sm font-medium text-lighter-black hover:underline sm:w-32"
+                        className="flex w-full flex-col items-center gap-1 text-center text-sm font-medium text-lighter-black hover:underline sm:w-32"
                         onClick={() => openList(member.id)}
                         type="button"
                       >
@@ -2398,49 +2484,130 @@ export function FamilyDashboard({
                       </button>
                       {details.children
                         .filter((child) => child.parent_id === member.id)
-                        .map((child) => (
-                          <div
-                            className="flex w-28 flex-col items-center text-center sm:w-32"
-                            key={child.id}
-                          >
-                            <button
-                              aria-label={`${child.display_name}'s wish lists, child of ${member.display_name}`}
-                              className="flex w-full flex-col items-center gap-1 text-sm font-medium text-lighter-black hover:underline"
-                              onClick={() => openList(child.id)}
-                              type="button"
+                        .map((child) => {
+                          const coParents = details.childParents.filter(
+                            (link) => link.child_id === child.id
+                          )
+                          const approved = coParents.filter(
+                            (link) => link.status === "approved"
+                          )
+                          const myLink = coParents.find(
+                            (link) => link.parent_id === user.id
+                          )
+                          return (
+                            <div
+                              className="flex w-full flex-col items-center text-center sm:w-32"
+                              key={child.id}
                             >
-                              <Avatar className="size-20 sm:size-24">
-                                <AvatarFallback
-                                  style={{
-                                    backgroundColor: member.avatar_color,
-                                  }}
-                                >
-                                  <Icon
-                                    aria-hidden="true"
-                                    className="size-8 text-[#171717]"
-                                  />
-                                </AvatarFallback>
-                              </Avatar>
-                              <span className="wrap-break-words w-full">
-                                {child.display_name}
-                              </span>
-                              <span className="text-xs text-muted-foreground">
-                                Child of {member.display_name}
-                              </span>
-                            </button>
-                            {member.id === user.id && (
                               <button
-                                aria-label={`Remove ${child.display_name}`}
-                                className="mt-1 text-xs text-muted-foreground underline"
-                                disabled={pendingId === child.id}
-                                onClick={() => void removeChild(child)}
+                                aria-label={`${child.display_name}'s wish lists, child of ${member.display_name}`}
+                                className="flex w-full flex-col items-center gap-1 text-sm font-medium text-lighter-black hover:underline"
+                                onClick={() => openList(child.id)}
                                 type="button"
                               >
-                                Remove
+                                <Avatar className="size-20 sm:size-24">
+                                  <AvatarFallback
+                                    style={{
+                                      backgroundColor: child.avatar_color,
+                                    }}
+                                  >
+                                    <ChildAvatar
+                                      className="size-12 sm:size-14"
+                                      icon={child.avatar_icon}
+                                    />
+                                  </AvatarFallback>
+                                </Avatar>
+                                <span className="wrap-break-words w-full">
+                                  {child.display_name}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  Child of{" "}
+                                  {[
+                                    member.display_name,
+                                    ...approved.map(
+                                      (link) =>
+                                        memberById.get(link.parent_id)
+                                          ?.display_name ?? "a parent"
+                                    ),
+                                  ].join(" & ")}
+                                </span>
                               </button>
-                            )}
-                          </div>
-                        ))}
+                              {member.id === user.id ? (
+                                <div className="mt-1 flex flex-wrap justify-center gap-x-2 text-xs text-muted-foreground">
+                                  <button
+                                    aria-expanded={editingChildId === child.id}
+                                    className="underline"
+                                    onClick={() =>
+                                      setEditingChildId(
+                                        editingChildId === child.id
+                                          ? ""
+                                          : child.id
+                                      )
+                                    }
+                                    type="button"
+                                  >
+                                    Customize
+                                  </button>
+                                  <button
+                                    aria-label={`Remove ${child.display_name}`}
+                                    className="underline"
+                                    disabled={pendingId === child.id}
+                                    onClick={() => void removeChild(child)}
+                                    type="button"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              ) : myLink?.status === "approved" ? (
+                                <button
+                                  className="mt-1 text-xs text-muted-foreground underline"
+                                  disabled={pendingId === child.id}
+                                  onClick={() =>
+                                    void changeChildParent(
+                                      child,
+                                      { type: "remove", parentId: user.id },
+                                      `You are no longer a parent of ${child.display_name}.`
+                                    )
+                                  }
+                                  type="button"
+                                >
+                                  Leave as parent
+                                </button>
+                              ) : myLink ? (
+                                <button
+                                  className="mt-1 text-xs text-muted-foreground underline"
+                                  disabled={pendingId === child.id}
+                                  onClick={() =>
+                                    void changeChildParent(
+                                      child,
+                                      { type: "remove", parentId: user.id },
+                                      "Your request was cancelled."
+                                    )
+                                  }
+                                  type="button"
+                                >
+                                  Requested · Cancel
+                                </button>
+                              ) : (
+                                <button
+                                  aria-label={`Request to be a parent of ${child.display_name}`}
+                                  className="mt-1 text-xs text-muted-foreground underline"
+                                  disabled={pendingId === child.id}
+                                  onClick={() =>
+                                    void changeChildParent(
+                                      child,
+                                      { type: "request" },
+                                      `Request sent to ${member.display_name}.`
+                                    )
+                                  }
+                                  type="button"
+                                >
+                                  This is my child too
+                                </button>
+                              )}
+                            </div>
+                          )
+                        })}
                     </div>
                   )
                 })}
@@ -2450,6 +2617,135 @@ export function FamilyDashboard({
                   </p>
                 )}
               </div>
+              {details.children
+                .filter((child) => child.parent_id === user.id)
+                .map((child) => {
+                  const links = details.childParents.filter(
+                    (link) => link.child_id === child.id
+                  )
+                  const nameOf = (id: string) =>
+                    memberById.get(id)?.display_name ?? "A family member"
+                  const editing = editingChildId === child.id
+                  if (!editing && !links.length) return null
+                  return (
+                    <section
+                      aria-label={`${child.display_name} settings`}
+                      className="space-y-3 rounded-xl border border-border p-4"
+                      key={child.id}
+                    >
+                      <h3 className="text-sm font-semibold text-lighter-black">
+                        {child.display_name}
+                      </h3>
+                      {editing && (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap gap-2">
+                            {CHILD_ICONS.map((option) => (
+                              <button
+                                aria-label={option.label}
+                                aria-pressed={
+                                  child.avatar_icon === option.value
+                                }
+                                className={`flex size-14 items-center justify-center rounded-lg border ${child.avatar_icon === option.value ? "border-accent-red ring-2 ring-accent-red/30" : "border-border"}`}
+                                disabled={pendingId === child.id}
+                                key={option.value}
+                                onClick={() =>
+                                  void updateChild(child, {
+                                    avatar_icon: option.value,
+                                  })
+                                }
+                                style={{ backgroundColor: child.avatar_color }}
+                                type="button"
+                              >
+                                <ChildAvatar
+                                  className="size-9"
+                                  icon={option.value}
+                                />
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {ORNAMENT_COLORS.map((color) => (
+                              <button
+                                aria-label={`Background ${color}`}
+                                aria-pressed={child.avatar_color === color}
+                                className={`size-8 rounded-full border ${child.avatar_color === color ? "border-accent-red ring-2 ring-accent-red/30" : "border-black/20"}`}
+                                disabled={pendingId === child.id}
+                                key={color}
+                                onClick={() =>
+                                  void updateChild(child, {
+                                    avatar_color: color,
+                                  })
+                                }
+                                style={{ backgroundColor: color }}
+                                type="button"
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {links.map((link) => (
+                        <div
+                          className="flex flex-wrap items-center gap-2 text-sm"
+                          key={link.parent_id}
+                        >
+                          <span className="min-w-0 flex-1">
+                            {link.status === "pending"
+                              ? `${nameOf(link.parent_id)} asked to be a parent of ${child.display_name}.`
+                              : `${nameOf(link.parent_id)} is also a parent.`}
+                          </span>
+                          {link.status === "pending" && (
+                            <Button
+                              disabled={pendingId === child.id}
+                              onClick={() =>
+                                void changeChildParent(
+                                  child,
+                                  {
+                                    type: "respond",
+                                    parentId: link.parent_id,
+                                    approve: true,
+                                  },
+                                  `${nameOf(link.parent_id)} can now manage ${child.display_name}'s lists.`
+                                )
+                              }
+                              size="sm"
+                              type="button"
+                            >
+                              Approve
+                            </Button>
+                          )}
+                          <Button
+                            disabled={pendingId === child.id}
+                            onClick={() =>
+                              void (link.status === "pending"
+                                ? changeChildParent(
+                                    child,
+                                    {
+                                      type: "respond",
+                                      parentId: link.parent_id,
+                                      approve: false,
+                                    },
+                                    "Request declined."
+                                  )
+                                : changeChildParent(
+                                    child,
+                                    {
+                                      type: "remove",
+                                      parentId: link.parent_id,
+                                    },
+                                    `${nameOf(link.parent_id)} was removed.`
+                                  ))
+                            }
+                            size="sm"
+                            type="button"
+                            variant="outline"
+                          >
+                            {link.status === "pending" ? "Decline" : "Remove"}
+                          </Button>
+                        </div>
+                      ))}
+                    </section>
+                  )
+                })}
               <details className="border-t border-border pt-3">
                 <summary className="cursor-pointer text-sm font-semibold text-lighter-black">
                   Add my child
@@ -2641,6 +2937,12 @@ export function FamilyDashboard({
                   >
                     Appearance
                   </TabsTrigger>
+                  <TabsTrigger
+                    className="rounded-md px-3 py-2 text-sm"
+                    value="family-fun"
+                  >
+                    Family fun
+                  </TabsTrigger>
                 </TabsList>
                 <TabsContent value="details">
                   <form
@@ -2818,6 +3120,22 @@ export function FamilyDashboard({
                     </div>
                   </fieldset>
                 </TabsContent>
+                <TabsContent value="family-fun">
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-semibold text-lighter-black">
+                      Family fun · coming soon
+                    </h3>
+                    <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                      <li>
+                        Build a custom pixel character for you and each child.
+                      </li>
+                      <li>Play games and do activities together to earn XP.</li>
+                      <li>
+                        Take and share family photos to bring everyone closer.
+                      </li>
+                    </ul>
+                  </div>
+                </TabsContent>
               </Tabs>
             )}
             {view === "list" && activeFamily && (
@@ -2872,6 +3190,15 @@ export function FamilyDashboard({
                     familyYear={activeFamily.year}
                     ownerId={listOwnerId}
                     childId={childId ?? null}
+                    canManage={
+                      Boolean(childId) &&
+                      details.childParents.some(
+                        (link) =>
+                          link.child_id === childId &&
+                          link.parent_id === user.id &&
+                          link.status === "approved"
+                      )
+                    }
                     userId={user.id}
                     lists={details.lists}
                     gifts={details.gifts}
@@ -2941,6 +3268,12 @@ export function FamilyDashboard({
                 const invitable = details.members.filter(
                   (member) =>
                     member.id !== gift.owner_id &&
+                    !details.childParents.some(
+                      (link) =>
+                        link.child_id === list?.child_id &&
+                        link.parent_id === member.id &&
+                        link.status === "approved"
+                    ) &&
                     !rows.some((row) => row.user_id === member.id)
                 )
                 return (
