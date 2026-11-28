@@ -1,6 +1,18 @@
 import type { GiftElfSupabaseClient } from "@/lib/supabase"
 
-export type LinkPreview = { title: string | null; image: string | null }
+export type LinkPreview = {
+  title: string | null
+  image: string | null
+  description: string | null
+  price: number | null
+}
+
+const emptyPreview: LinkPreview = {
+  title: null,
+  image: null,
+  description: null,
+  price: null,
+}
 
 function webUrl(value: unknown) {
   if (typeof value !== "string") return null
@@ -25,14 +37,34 @@ export async function fetchLinkPreview(
     const { data, error } = await client.functions.invoke("link-preview", {
       body: { url },
     })
-    if (error || !data) return { title: null, image: null }
-    const preview = data as { title?: unknown; image?: unknown }
+    if (error || !data) return emptyPreview
+    const preview = data as {
+      title?: unknown
+      image?: unknown
+      description?: unknown
+      price?: unknown
+    }
     const title =
       typeof preview.title === "string"
         ? preview.title.trim().slice(0, 120)
         : ""
-    return { title: title || null, image: webUrl(preview.image) }
+    const description =
+      typeof preview.description === "string"
+        ? preview.description.trim().slice(0, 500)
+        : ""
+    const price =
+      typeof preview.price === "number" &&
+      Number.isFinite(preview.price) &&
+      preview.price >= 0
+        ? preview.price
+        : null
+    return {
+      title: title || null,
+      image: webUrl(preview.image),
+      description: description || null,
+      price,
+    }
   } catch {
-    return { title: null, image: null }
+    return emptyPreview
   }
 }
