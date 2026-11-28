@@ -248,36 +248,14 @@ create policy "Gift owners can delete their gifts"
   on public.gifts for delete to authenticated
   using (public.is_family_member(family_id) and public.can_manage_list(list_id));
 
--- Co-parents stay surprised: hide claims and team-ups like the creator
+-- Co-parents stay surprised: hide claims like the creator (team-ups are invitee-only)
 drop policy "Members can see claims for other members' gifts" on public.claims;
-drop policy "Members can see team-ups for other members' gifts" on public.team_ups;
-drop policy "Family members can see team-up members" on public.team_up_members;
 
 create policy "Members can see claims for other members' gifts"
   on public.claims for select to authenticated
   using (
     public.is_family_member(family_id)
     and not public.is_gift_recipient(claims.gift_id, (select auth.uid()))
-  );
-
-create policy "Members can see team-ups for other members' gifts"
-  on public.team_ups for select to authenticated
-  using (
-    public.is_family_member(family_id)
-    and not public.is_gift_recipient(team_ups.gift_id, (select auth.uid()))
-  );
-
-create policy "Family members can see team-up members"
-  on public.team_up_members for select to authenticated
-  using (
-    exists (
-      select 1
-      from public.team_ups as team_up
-      join public.gifts as gift on gift.id = team_up.gift_id
-      where team_up.id = team_up_members.team_up_id
-        and public.is_family_member(team_up.family_id)
-        and not public.is_gift_recipient(gift.id, (select auth.uid()))
-    )
   );
 
 create function public.block_child_co_parent_claims()
