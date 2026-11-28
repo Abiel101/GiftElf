@@ -572,6 +572,11 @@ export function FamilyDashboard({
   )
   const visualCustomTheme =
     view === "tree" || appTheme === "family" ? sharedCustomTheme : undefined
+  const navColor = themePending
+    ? (cachedTheme?.nav ?? "#4b5563")
+    : sharedCustomTheme
+      ? customTreePalette(sharedCustomTheme).background
+      : treeNavigationColors[activeFamily?.tree_theme ?? "classic"]
   const draftPalette =
     themeDraft?.kind === "preset"
       ? TREE_THEMES[themeDraft.theme]
@@ -1717,6 +1722,7 @@ export function FamilyDashboard({
         theme: visualTheme,
         properties: properties ?? undefined,
         meta: bg.trim() || undefined,
+        nav: navColor,
       })
     }
     return () => {
@@ -1744,11 +1750,7 @@ export function FamilyDashboard({
           <Menu.Trigger
             aria-label="Open navigation and account menu"
             className="flex min-h-11 items-center gap-3 rounded-xl border-2 border-white/40 px-3 py-2 font-semibold text-white shadow-xl transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            style={{
-              backgroundColor: sharedCustomTheme
-                ? customTreePalette(sharedCustomTheme).background
-                : treeNavigationColors[activeFamily?.tree_theme ?? "classic"],
-            }}
+            style={{ backgroundColor: navColor }}
           >
             <span
               className="hidden size-9 items-center justify-center rounded-full border-2 border-white/70 sm:flex"
@@ -1792,11 +1794,7 @@ export function FamilyDashboard({
                   className="mb-1 cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold text-white outline-none data-highlighted:brightness-125"
                   onClick={() => navigate("/tree")}
                   style={{
-                    backgroundColor: sharedCustomTheme
-                      ? customTreePalette(sharedCustomTheme).background
-                      : treeNavigationColors[
-                          activeFamily?.tree_theme ?? "classic"
-                        ],
+                    backgroundColor: navColor,
                   }}
                 >
                   Tree{view === "tree" ? " · Current" : ""}

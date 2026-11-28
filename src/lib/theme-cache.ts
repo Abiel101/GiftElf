@@ -6,6 +6,7 @@ export type CachedTheme = {
   theme: string
   properties?: Record<string, string>
   meta?: string
+  nav?: string
 }
 
 type ThemeCache = Partial<Record<"tree" | "other", CachedTheme>>
