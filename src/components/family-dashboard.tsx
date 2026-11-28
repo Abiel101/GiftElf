@@ -66,6 +66,7 @@ import type {
   TreeTheme,
 } from "@/lib/database.types"
 import { notifyError, notifyInfo, notifySuccess } from "@/lib/notifications"
+import { readThemeCache, writeThemeCache } from "@/lib/theme-cache"
 import {
   customAppColors,
   customTreePalette,
@@ -557,8 +558,11 @@ export function FamilyDashboard({
       active = false
     }
   }, [activeFamily?.id, activeFamily?.role, client, settingsOpen])
-  const visualTheme =
-    view === "tree" || appTheme === "family"
+  const cachedTheme = useMemo(() => readThemeCache(pathname), [pathname])
+  const useCachedTheme = !activeFamily && Boolean(cachedTheme)
+  const visualTheme = useCachedTheme
+    ? (cachedTheme?.theme as TreeTheme)
+    : view === "tree" || appTheme === "family"
       ? (activeFamily?.tree_theme ?? "classic")
       : appTheme
   const sharedCustomTheme = useMemo(
@@ -1695,7 +1699,9 @@ export function FamilyDashboard({
     root.dataset.appTheme = visualTheme
     const properties = visualCustomTheme
       ? customAppColors(visualCustomTheme)
-      : null
+      : useCachedTheme
+        ? (cachedTheme?.properties ?? null)
+        : null
     if (background && properties) {
       for (const [name, value] of Object.entries(properties)) {
         background.style.setProperty(name, value)
@@ -1705,13 +1711,27 @@ export function FamilyDashboard({
       "--app-via-target"
     )
     if (meta && bg) meta.setAttribute("content", bg.trim())
+    if (activeFamily) {
+      writeThemeCache(pathname, {
+        theme: visualTheme,
+        properties: properties ?? undefined,
+        meta: bg.trim() || undefined,
+      })
+    }
     return () => {
       if (background && properties) {
         for (const name of Object.keys(properties))
           background.style.removeProperty(name)
       }
     }
-  }, [visualTheme, visualCustomTheme])
+  }, [
+    visualTheme,
+    visualCustomTheme,
+    useCachedTheme,
+    cachedTheme,
+    activeFamily,
+    pathname,
+  ])
 
   return (
     <div className="space-y-6">
