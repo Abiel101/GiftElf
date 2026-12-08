@@ -333,10 +333,10 @@ body:has(.intro-overlay) {
   background: var(--app-to);
   color: var(--app-fg);
   transition:
-    --app-from 300ms ease,
-    --app-via 300ms ease,
-    --app-to 300ms ease,
-    color 300ms ease;
+    --app-from 650ms ease,
+    --app-via 650ms ease,
+    --app-to 650ms ease,
+    color 650ms ease;
 }
 
 .app-background::before {
@@ -527,6 +527,16 @@ html[data-app-theme="cyberpunk"] .app-nav-link.is-active {
   pointer-events: none;
 }
 
+.tree-pixel-transition {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
 .wishlist-item-enter {
   animation: wishlist-item-enter 360ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
 }
@@ -628,9 +638,8 @@ html[data-app-theme="cyberpunk"] .app-nav-link.is-active {
   justify-content: center;
 }
 
-.tree-slide {
+.tree-scene {
   width: 100%;
-  animation: tree-slide-in 380ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
 }
 
 .family-tree {
@@ -670,7 +679,7 @@ html[data-app-theme="cyberpunk"] .app-nav-link.is-active {
     justify-content: flex-start;
   }
 
-  .tree-slide {
+  .tree-scene {
     max-width: min(57.6rem, calc((100dvh - var(--tree-top-space)) * 0.892857));
     margin-left: max(
       0px,
@@ -798,25 +807,6 @@ html[data-app-theme="cyberpunk"] .app-nav-link.is-active {
 .tree-neighbor--right {
   right: 0;
   transform: perspective(600px) rotateY(-25deg);
-}
-
-.tree-slide--left {
-  --tree-slide-offset: -3rem;
-}
-
-.tree-slide--right {
-  --tree-slide-offset: 3rem;
-}
-
-@keyframes tree-slide-in {
-  from {
-    opacity: 0;
-    transform: translateX(var(--tree-slide-offset)) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
 }
 
 .auth-flip-card {
@@ -1046,7 +1036,6 @@ html[data-app-theme="cyberpunk"] .app-nav-link.is-active {
 
   .page-transition,
   .app-background,
-  .tree-slide,
   .account-menu-popup,
   .family-tree-topper,
   .family-tree svg rect,
