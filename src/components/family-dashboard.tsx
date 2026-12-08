@@ -40,7 +40,7 @@ import {
 } from "@/components/child-avatar"
 import { FamilyTree } from "@/components/family-tree"
 import { InviteScanner } from "@/components/invite-scanner"
-import { WishList } from "@/components/wish-list"
+import { WishList, type WishListSidebarActions } from "@/components/wish-list"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -89,6 +89,7 @@ type ChildRow = Database["public"]["Tables"]["family_children"]["Row"]
 type ChildParentRow =
   Database["public"]["Tables"]["family_child_parents"]["Row"]
 type ClaimRow = Database["public"]["Tables"]["claims"]["Row"]
+type ClaimEventRow = Database["public"]["Tables"]["claim_events"]["Row"]
 type TeamUpRow = Database["public"]["Tables"]["team_ups"]["Row"]
 type TeamUpMemberRow = Database["public"]["Tables"]["team_up_members"]["Row"]
 type InviteRow = Database["public"]["Tables"]["family_invites"]["Row"]
@@ -119,6 +120,7 @@ type FamilyDetails = {
   members: FamilyProfile[]
   invites: InviteRow[]
   claims: ClaimRow[]
+  claimEvents: ClaimEventRow[]
   teamUps: TeamUpRow[]
   teamUpMembers: TeamUpMemberRow[]
 }
@@ -299,6 +301,7 @@ async function fetchFamilyDetails(
     memberResult,
     inviteResult,
     claimResult,
+    claimEventResult,
     teamUpResult,
     ageResult,
   ] = await Promise.all([
@@ -332,12 +335,13 @@ async function fetchFamilyDetails(
       .select("*")
       .eq("family_id", familyId)
       .eq("status", "pending"),
+    client.from("claims").select("*").eq("family_id", familyId),
     client
-      .from("claims")
-      .select(
-        "gift_id,family_id,claimed_by,claimed_at,purchased_at,purchase_proof_url"
-      )
-      .eq("family_id", familyId),
+      .from("claim_events")
+      .select("*")
+      .eq("family_id", familyId)
+      .order("created_at", { ascending: false })
+      .limit(100),
     client.from("team_ups").select("*").eq("family_id", familyId),
     client.rpc("get_family_member_ages", { p_family_id: familyId }),
   ])
@@ -349,6 +353,7 @@ async function fetchFamilyDetails(
     memberResult,
     inviteResult,
     claimResult,
+    claimEventResult,
     teamUpResult,
     ageResult,
   ]) {
@@ -362,6 +367,7 @@ async function fetchFamilyDetails(
     memberResult.data === null ||
     inviteResult.data === null ||
     claimResult.data === null ||
+    claimEventResult.data === null ||
     teamUpResult.data === null ||
     ageResult.data === null
   ) {
@@ -414,6 +420,7 @@ async function fetchFamilyDetails(
     members,
     invites: inviteResult.data,
     claims: claimResult.data,
+    claimEvents: claimEventResult.data,
     teamUps: teamUpResult.data,
     teamUpMembers,
   }
@@ -434,6 +441,7 @@ export function FamilyDashboard({
     members: [],
     invites: [],
     claims: [],
+    claimEvents: [],
     teamUps: [],
     teamUpMembers: [],
   })
@@ -474,6 +482,13 @@ export function FamilyDashboard({
   const [avatarPhoto, setAvatarPhoto] = useState<string | null>(null)
   const [processingPhoto, setProcessingPhoto] = useState(false)
   const [ornamentCustomizerOpen, setOrnamentCustomizerOpen] = useState(false)
+  const [wishListSidebarActions, setWishListSidebarActions] =
+    useState<WishListSidebarActions | null>(null)
+  const registerWishListSidebarActions = useCallback(
+    (actions: WishListSidebarActions | null) =>
+      setWishListSidebarActions(() => actions),
+    []
+  )
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { ownerId, childId } = useParams()
@@ -491,6 +506,16 @@ export function FamilyDashboard({
   const listOwnerId = childId
     ? (selectedChild?.parent_id ?? "")
     : (ownerId ?? user.id)
+  const canManageCurrentList =
+    listOwnerId === user.id ||
+    (Boolean(childId) &&
+      (selectedChild?.parent_id === user.id ||
+        details.childParents.some(
+          (link) =>
+            link.child_id === childId &&
+            link.parent_id === user.id &&
+            link.status === "approved"
+        )))
   const [inviteTargets, setInviteTargets] = useState<Record<string, string>>({})
   const [proofUrls, setProofUrls] = useState<Record<string, string>>({})
   const [isLoading, setIsLoading] = useState(true)
@@ -607,6 +632,23 @@ export function FamilyDashboard({
   )
   const isOwnProfileArea =
     view === "profile" || (view === "list" && listOwnerId === user.id)
+  const ownWishLists = details.lists.filter(
+    (list) => list.owner_id === user.id && list.child_id === null
+  )
+  const nextWishListYear =
+    Math.max(
+      activeFamily?.year ?? new Date().getFullYear(),
+      ...ownWishLists.map((list) => list.year)
+    ) + 1
+  const canCreateCurrentYearList = activeFamily
+    ? ["wishlist", "birthday"].some(
+        (occasion) =>
+          !ownWishLists.some(
+            (list) =>
+              list.year === activeFamily.year && list.occasion === occasion
+          )
+      )
+    : false
   const myChildren = details.children.filter(
     (child) => child.parent_id === user.id
   )
@@ -627,6 +669,7 @@ export function FamilyDashboard({
       members: [],
       invites: [],
       claims: [],
+      claimEvents: [],
       teamUps: [],
       teamUpMembers: [],
     })
@@ -855,6 +898,32 @@ export function FamilyDashboard({
       .on(
         "postgres_changes",
         {
+          event: "INSERT",
+          schema: "public",
+          table: "claim_notifications",
+          filter: `recipient_id=eq.${user.id}`,
+        },
+        (payload) => {
+          const message = payload.new["message"]
+          if (typeof message === "string") notifyInfo(message)
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "claim_events",
+          filter: `family_id=eq.${activeFamilyId}`,
+        },
+        () =>
+          void refreshDetails(activeFamilyId).catch((error: unknown) =>
+            notifyError(messageFromError(error))
+          )
+      )
+      .on(
+        "postgres_changes",
+        {
           event: "*",
           schema: "public",
           table: "team_ups",
@@ -877,7 +946,7 @@ export function FamilyDashboard({
     return () => {
       void client.removeChannel(channel)
     }
-  }, [activeFamilyId, client, refreshDetails, refreshFamilies])
+  }, [activeFamilyId, client, refreshDetails, refreshFamilies, user.id])
 
   function reportError(error: unknown) {
     notifyError(messageFromError(error))
@@ -1482,6 +1551,39 @@ export function FamilyDashboard({
     }
   }
 
+  async function setGiftNotNeeded(giftId: string, note: string) {
+    setPendingId(giftId)
+    try {
+      const { error } = await client.rpc("set_gift_not_needed", {
+        p_gift_id: giftId,
+        p_note: note.trim() || null,
+      })
+      if (error) throw new Error(error.message)
+      notifySuccess("Marked as not needed.")
+      if (activeFamilyId) await refreshDetails(activeFamilyId)
+    } catch (error) {
+      reportError(error)
+    } finally {
+      setPendingId("")
+    }
+  }
+
+  async function setGiftAvailable(giftId: string) {
+    setPendingId(giftId)
+    try {
+      const { error } = await client.rpc("set_gift_available", {
+        p_gift_id: giftId,
+      })
+      if (error) throw new Error(error.message)
+      notifySuccess("This item is available again.")
+      if (activeFamilyId) await refreshDetails(activeFamilyId)
+    } catch (error) {
+      reportError(error)
+    } finally {
+      setPendingId("")
+    }
+  }
+
   async function confirmPurchase(giftId: string, value: string) {
     const proofUrl = normalizeProofUrl(value)
     if (!proofUrl) {
@@ -1506,16 +1608,39 @@ export function FamilyDashboard({
     }
   }
 
-  async function createTeamUp(giftId: string) {
+  async function createTeamUp(
+    giftId: string,
+    note: string,
+    targetAmount: number | null
+  ) {
     setPendingId(giftId)
     try {
       const { error } = await client.rpc("create_team_up", {
         p_gift_id: giftId,
+        p_note: note.trim() || null,
+        p_target_amount: targetAmount,
       })
       if (error) throw new Error(error.message)
       notifySuccess(
         "Team-up created. Invite family members from the Team-ups tab."
       )
+      if (activeFamilyId) await refreshDetails(activeFamilyId)
+    } catch (error) {
+      reportError(error)
+    } finally {
+      setPendingId("")
+    }
+  }
+
+  async function joinTeamUp(teamUpId: string) {
+    setPendingId(teamUpId)
+    try {
+      const { error } = await client.rpc("join_team_up", {
+        p_team_up_id: teamUpId,
+        p_pledge: null,
+      })
+      if (error) throw new Error(error.message)
+      notifySuccess("You joined the team-up.")
       if (activeFamilyId) await refreshDetails(activeFamilyId)
     } catch (error) {
       reportError(error)
@@ -1595,9 +1720,6 @@ export function FamilyDashboard({
   }
 
   const selectedMember = memberById.get(listOwnerId)
-  const purchasedGiftCount = details.claims.filter(
-    (claim) => claim.purchased_at !== null
-  ).length
   function openList(ownerId: string) {
     if (details.children.some((child) => child.id === ownerId)) {
       navigate(`/list/child/${ownerId}`)
@@ -1992,7 +2114,6 @@ export function FamilyDashboard({
                     <div className="relative z-10">
                       <FamilyTree
                         currentUserId={user.id}
-                        giftCount={purchasedGiftCount}
                         members={treeMembers}
                         palette={
                           activeFamily ? familyPalette(activeFamily) : undefined
@@ -2286,11 +2407,6 @@ export function FamilyDashboard({
                               <div aria-hidden="true" className="w-32" inert>
                                 <FamilyTree
                                   currentUserId={user.id}
-                                  giftCount={
-                                    detailsFamilyId === activeFamily.id
-                                      ? purchasedGiftCount
-                                      : 0
-                                  }
                                   members={treeMembers.slice(0, 3)}
                                   onSelect={() => {}}
                                   palette={draftPalette}
@@ -2773,7 +2889,7 @@ export function FamilyDashboard({
           {isOwnProfileArea && (
             <aside
               aria-label="Profile sections"
-              className="flex gap-2 md:flex-col"
+              className="flex flex-wrap gap-2 md:flex-col"
             >
               <NavLink
                 className={() => navClass(view === "profile")}
@@ -2787,6 +2903,35 @@ export function FamilyDashboard({
               >
                 My list
               </NavLink>
+              {view === "list" &&
+                listOwnerId === user.id &&
+                activeFamily &&
+                ownWishLists.length > 0 &&
+                wishListSidebarActions && (
+                  <div className="border-sidebar-border mt-3 flex w-full flex-col gap-2 border-t pt-3">
+                    {canCreateCurrentYearList && (
+                      <Button
+                        className="h-10 justify-start rounded-lg px-3 text-xs"
+                        onClick={wishListSidebarActions.onNewList}
+                        type="button"
+                        variant="outline"
+                      >
+                        <Plus aria-hidden="true" />
+                        New list
+                      </Button>
+                    )}
+                    <Button
+                      className="h-10 justify-start rounded-lg px-3 text-xs"
+                      disabled={isSubmitting}
+                      onClick={wishListSidebarActions.onStartNextYear}
+                      type="button"
+                      variant="outline"
+                    >
+                      <RefreshCw aria-hidden="true" />
+                      Start {nextWishListYear} list
+                    </Button>
+                  </div>
+                )}
             </aside>
           )}
           <div className="min-w-0 space-y-6">
@@ -2810,7 +2955,7 @@ export function FamilyDashboard({
                 </div>
                 <TabsList
                   aria-label="Profile settings"
-                  className="no-scrollbar h-auto w-full max-w-full justify-start overflow-x-auto rounded-full bg-muted p-1 [&>*]:min-h-10 [&>*]:shrink-0 [&>*]:rounded-full [&>*]:px-3 [&>*]:text-sm [&>*]:whitespace-nowrap"
+                  className="no-scrollbar h-auto w-full max-w-full justify-start overflow-x-auto rounded-full bg-muted p-1 *:min-h-10 *:shrink-0 *:rounded-full *:px-3 *:text-sm *:whitespace-nowrap"
                 >
                   <TabsTrigger
                     className="rounded-full px-3 py-2 text-sm"
@@ -3002,8 +3147,8 @@ export function FamilyDashboard({
                           Customize Tree Ornament
                         </SheetTitle>
                         <SheetDescription>
-                          Pick the character, color, and optional photo shown
-                          on your family tree.
+                          Pick the character, color, and optional photo shown on
+                          your family tree.
                         </SheetDescription>
                       </SheetHeader>
                       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-4 sm:px-7">
@@ -3101,9 +3246,7 @@ export function FamilyDashboard({
                                 aria-label="Choose profile photo"
                                 className="sr-only"
                                 disabled={processingPhoto || isSubmitting}
-                                onChange={(event) =>
-                                  void choosePhoto(event)
-                                }
+                                onChange={(event) => void choosePhoto(event)}
                                 type="file"
                               />
                             </label>
@@ -3402,6 +3545,11 @@ export function FamilyDashboard({
                         <li>
                           Take and share family photos to bring everyone closer.
                         </li>
+                        <li>
+                          Choose occasion-themed scenes and decorations, such as
+                          a birthday cake, for different lists. Planned for
+                          version 2.
+                        </li>
                       </ul>
                     </div>
                   </div>
@@ -3448,29 +3596,35 @@ export function FamilyDashboard({
                     familyId={activeFamily.id}
                     familyYear={activeFamily.year}
                     favoriteItems={
-                      !selectedChild ? (selectedMember?.favorite_items ?? []) : []
+                      !selectedChild
+                        ? (selectedMember?.favorite_items ?? [])
+                        : []
                     }
                     thingsTheyLike={
                       !selectedChild
                         ? (selectedMember?.things_they_like ?? [])
                         : []
                     }
+                    ownerName={
+                      selectedChild?.display_name ??
+                      selectedMember?.display_name ??
+                      "My"
+                    }
                     ownerId={listOwnerId}
                     childId={childId ?? null}
-                    canManage={
-                      Boolean(childId) &&
-                      details.childParents.some(
-                        (link) =>
-                          link.child_id === childId &&
-                          link.parent_id === user.id &&
-                          link.status === "approved"
-                      )
-                    }
+                    canManage={canManageCurrentList}
                     userId={user.id}
+                    onSidebarActionsChange={registerWishListSidebarActions}
+                    members={details.members.map(({ id, display_name }) => ({
+                      id,
+                      display_name,
+                    }))}
                     lists={details.lists}
                     gifts={details.gifts}
                     claims={details.claims}
+                    claimEvents={details.claimEvents}
                     teamUps={details.teamUps}
+                    teamUpMembers={details.teamUpMembers}
                     pendingId={pendingId}
                     loading={detailsFamilyId !== activeFamily.id}
                     refresh={() => refreshDetails(activeFamily.id)}
@@ -3478,16 +3632,20 @@ export function FamilyDashboard({
                     confirmPurchase={confirmPurchase}
                     releaseClaim={releaseClaim}
                     createTeamUp={createTeamUp}
+                    joinTeamUp={joinTeamUp}
+                    setGiftNotNeeded={setGiftNotNeeded}
+                    setGiftAvailable={setGiftAvailable}
                   />
                 )}
-                <p className="flex items-center gap-2 rounded-xl bg-[#e8f1f3] px-3 py-2.5 text-[11px] leading-5 text-muted-foreground">
-                  <Gift
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-primary"
-                  />
-                  The gift owner cannot see claims or team-up activity. This is
-                  enforced by database row-level security.
-                </p>
+                {!canManageCurrentList && (
+                  <p className="flex items-center gap-2 rounded-xl bg-[#e8f1f3] px-3 py-2.5 text-[11px] leading-5 text-muted-foreground">
+                    <Gift
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-primary"
+                    />
+                    The gift owner cannot see claims or team-up activity.
+                  </p>
+                )}
               </section>
             )}
           </div>

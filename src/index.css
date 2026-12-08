@@ -505,10 +505,6 @@ html[data-app-theme="cyberpunk"] .app-nav-link.is-active {
   .picker-tap-label {
     animation: none;
   }
-
-  .wishlist-item-enter {
-    animation: none;
-  }
 }
 
 @keyframes page-enter {
@@ -543,6 +539,30 @@ html[data-app-theme="cyberpunk"] .app-nav-link.is-active {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 767px) {
+  .wishlist-item-enter {
+    animation-name: wishlist-item-enter-mobile;
+    animation-duration: 220ms;
+  }
+}
+
+@keyframes wishlist-item-enter-mobile {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wishlist-item-enter {
+    animation: none;
   }
 }
 

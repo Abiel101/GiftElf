@@ -57,7 +57,11 @@ export type PixelIcon = BasePixelIcon | `${GenderedPixelIcon}-f`
 export type ChildIcon = PixelIcon
 export type AvatarIcon = OrnamentIcon | PixelIcon
 
-export type GiftCategory = "want" | "need" | "gift_card" | "nice_to_have"
+export type GiftType = "want" | "need" | "gift_card" | "nice_to_have"
+export type GiftCategory = GiftType
+export type ClaimState = "claimed" | "purchased" | "team_up" | "not_needed"
+export type AboutYouPrompt =
+  "interests" | "hobbies" | "books" | "gift_clues" | "other"
 export type ProductCategory =
   | "technology"
   | "books"
@@ -264,6 +268,8 @@ export type Database = {
           owner_id: string
           child_id: string | null
           name: string
+          year: number
+          occasion: string
           created_at: string
         },
         {
@@ -272,7 +278,21 @@ export type Database = {
           owner_id: string
           child_id?: string | null
           name: string
+          year?: number
+          occasion?: string
           created_at?: string
+        }
+      >
+      about_you_profiles: Table<
+        {
+          list_id: string
+          content: string
+          updated_at: string
+        },
+        {
+          list_id: string
+          content?: string
+          updated_at?: string
         }
       >
       wish_list_categories: Table<
@@ -303,11 +323,14 @@ export type Database = {
           url: string | null
           store: string | null
           price: number | null
-          category: GiftCategory
-          topic_category: ProductCategory | null
+          gift_type: GiftType
+          category: ProductCategory
           custom_category_id: string | null
           image_url: string | null
           notes: string | null
+          priority: "top_pick" | "normal"
+          tags: string[]
+          price_may_be_outdated: boolean
           created_at: string
         },
         {
@@ -319,30 +342,41 @@ export type Database = {
           url?: string | null
           store?: string | null
           price?: number | null
-          category?: GiftCategory
-          topic_category?: ProductCategory | null
+          gift_type?: GiftType
+          category?: ProductCategory
           custom_category_id?: string | null
           image_url?: string | null
           notes?: string | null
+          priority?: "top_pick" | "normal"
+          tags?: string[]
+          price_may_be_outdated?: boolean
           created_at?: string
         }
       >
       claims: Table<
         {
-          gift_id: string
+          item_id: string
           family_id: string
-          claimed_by: string
+          claimer_id: string
           claimed_at: string
           purchased_at: string | null
           purchase_proof_url: string | null
+          state: ClaimState
+          note: string | null
+          team_up_note: string | null
+          target_amount: number | null
         },
         {
-          gift_id: string
+          item_id: string
           family_id: string
-          claimed_by: string
+          claimer_id: string
           claimed_at?: string
           purchased_at?: string | null
           purchase_proof_url?: string | null
+          state?: ClaimState
+          note?: string | null
+          team_up_note?: string | null
+          target_amount?: number | null
         }
       >
       team_ups: Table<
@@ -353,6 +387,8 @@ export type Database = {
           created_by: string
           status: "open" | "funded"
           purchase_proof_url: string | null
+          note: string | null
+          target_amount: number | null
           created_at: string
           funded_at: string | null
         },
@@ -363,6 +399,8 @@ export type Database = {
           created_by: string
           status?: "open" | "funded"
           purchase_proof_url?: string | null
+          note?: string | null
+          target_amount?: number | null
           created_at?: string
           funded_at?: string | null
         }
@@ -381,6 +419,86 @@ export type Database = {
           pledge?: number | null
           joined_at?: string
           confirmed_at?: string | null
+        }
+      >
+      ideas: Table<
+        {
+          id: string
+          list_id: string
+          prompt: AboutYouPrompt
+          text: string
+          url: string | null
+          created_at: string
+        },
+        {
+          id?: string
+          list_id: string
+          prompt?: AboutYouPrompt
+          text: string
+          url?: string | null
+          created_at?: string
+        }
+      >
+      claim_events: Table<
+        {
+          id: string
+          item_id: string
+          family_id: string
+          recipient_id: string
+          child_id: string | null
+          actor_id: string | null
+          item_title: string
+          event_type:
+            | "claimed"
+            | "purchased"
+            | "released"
+            | "team_up_created"
+            | "team_up_joined"
+            | "not_needed"
+            | "available"
+            | "item_changed"
+            | "item_removed"
+          note: string | null
+          created_at: string
+        },
+        {
+          id?: string
+          item_id: string
+          family_id: string
+          recipient_id: string
+          child_id?: string | null
+          actor_id?: string | null
+          item_title: string
+          event_type:
+            | "claimed"
+            | "purchased"
+            | "released"
+            | "team_up_created"
+            | "team_up_joined"
+            | "not_needed"
+            | "available"
+            | "item_changed"
+            | "item_removed"
+          note?: string | null
+          created_at?: string
+        }
+      >
+      claim_notifications: Table<
+        {
+          id: string
+          recipient_id: string
+          item_id: string
+          message: string
+          created_at: string
+          read_at: string | null
+        },
+        {
+          id?: string
+          recipient_id: string
+          item_id: string
+          message: string
+          created_at?: string
+          read_at?: string | null
         }
       >
     }
@@ -412,7 +530,14 @@ export type Database = {
         Args: { p_family_id: string; p_display_name: string; p_email: string }
         Returns: { invite_id: string; display_name: string }[]
       }
-      create_team_up: { Args: { p_gift_id: string }; Returns: string }
+      create_team_up: {
+        Args: {
+          p_gift_id: string
+          p_note?: string | null
+          p_target_amount?: number | null
+        }
+        Returns: string
+      }
       delete_empty_family: { Args: { p_family_id: string }; Returns: undefined }
       get_family_member_ages: {
         Args: { p_family_id: string }
@@ -434,6 +559,10 @@ export type Database = {
         Args: { p_team_up_id: string; p_user_id: string }
         Returns: undefined
       }
+      join_team_up: {
+        Args: { p_team_up_id: string; p_pledge?: number | null }
+        Returns: undefined
+      }
       is_team_up_invitee: {
         Args: { p_team_up_id: string }
         Returns: boolean
@@ -453,6 +582,14 @@ export type Database = {
         }[]
       }
       release_gift_claim: { Args: { p_gift_id: string }; Returns: undefined }
+      set_gift_available: {
+        Args: { p_gift_id: string }
+        Returns: undefined
+      }
+      set_gift_not_needed: {
+        Args: { p_gift_id: string; p_note?: string | null }
+        Returns: undefined
+      }
       regenerate_family_invite: {
         Args: { p_family_id: string }
         Returns: string
@@ -463,7 +600,7 @@ export type Database = {
       }
     }
     Enums: {
-      gift_category: GiftCategory
+      gift_category: GiftType
     }
     CompositeTypes: {
       [_ in never]: never
