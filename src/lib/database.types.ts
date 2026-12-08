@@ -192,12 +192,14 @@ export type Database = {
           family_id: string
           user_id: string
           role: "owner" | "member"
+          can_invite: boolean
           joined_at: string
         },
         {
           family_id: string
           user_id: string
           role?: "owner" | "member"
+          can_invite?: boolean
           joined_at?: string
         }
       >
@@ -529,6 +531,10 @@ export type Database = {
       create_family_invite: {
         Args: { p_family_id: string; p_display_name: string; p_email: string }
         Returns: { invite_id: string; display_name: string }[]
+      }
+      set_family_invite_delegate: {
+        Args: { p_family_id: string; p_user_id: string | null }
+        Returns: undefined
       }
       create_team_up: {
         Args: {

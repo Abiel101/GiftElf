@@ -40,6 +40,7 @@ import {
 } from "@/components/child-avatar"
 import { FamilyTree } from "@/components/family-tree"
 import { InviteScanner } from "@/components/invite-scanner"
+import { TreePixelTransition } from "@/components/tree-pixel-transition"
 import { WishList, type WishListSidebarActions } from "@/components/wish-list"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -97,7 +98,7 @@ type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"]
 type CustomTreeTheme =
   Database["public"]["Tables"]["family_tree_custom_themes"]["Row"]
 type FamilySummary = FamilyRow &
-  Pick<MemberRow, "role"> & { customThemes: CustomTreeTheme[] }
+  Pick<MemberRow, "role" | "can_invite"> & { customThemes: CustomTreeTheme[] }
 type ThemeDraft =
   | { kind: "preset"; theme: TreeTheme }
   | { kind: "saved"; theme: CustomTreeTheme }
@@ -111,7 +112,11 @@ type FamilyProfile = Pick<
   | "avatar_photo"
   | "favorite_items"
   | "things_they_like"
-> & { role: MemberRow["role"]; age_label: string | null }
+> & {
+  role: MemberRow["role"]
+  can_invite: MemberRow["can_invite"]
+  age_label: string | null
+}
 type FamilyDetails = {
   gifts: GiftRow[]
   lists: WishListRow[]
@@ -279,12 +284,13 @@ async function fetchFamilySummaries(
   ) {
     throw new Error("A family's custom tree theme could not be loaded.")
   }
-  const roles = new Map(
-    memberships.map((membership) => [membership.family_id, membership.role])
+  const membershipByFamily = new Map(
+    memberships.map((membership) => [membership.family_id, membership])
   )
   return families.map((family) => ({
     ...family,
-    role: roles.get(family.id) ?? "member",
+    role: membershipByFamily.get(family.id)?.role ?? "member",
+    can_invite: membershipByFamily.get(family.id)?.can_invite ?? false,
     customThemes: customThemes.filter((theme) => theme.family_id === family.id),
   }))
 }
@@ -393,6 +399,7 @@ async function fetchFamilyDetails(
           {
             ...profile,
             role: member.role,
+            can_invite: member.can_invite,
             age_label: ageById.get(member.user_id) ?? null,
           },
         ]
@@ -522,12 +529,16 @@ export function FamilyDashboard({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [pendingId, setPendingId] = useState("")
   const [detailsFamilyId, setDetailsFamilyId] = useState("")
-  const [treeDirection, setTreeDirection] = useState<"left" | "right">("right")
+  const [treePixelPhase, setTreePixelPhase] = useState<
+    "idle" | "cover" | "reveal"
+  >("idle")
   const [clock, setClock] = useState(() => Date.now())
   const accountMenuContainer = useRef<HTMLElement>(null)
   const activeFamilyRef = useRef(activeFamilyId)
   const treeTouchStart = useRef<{ x: number; y: number } | null>(null)
   const suppressTreeClick = useRef(false)
+  const pendingTreeFamilyRef = useRef("")
+  const treeTransitionFamilyRef = useRef("")
   const [mobileMenu, setMobileMenu] = useState(
     () => window.matchMedia("(max-width: 639px)").matches
   )
@@ -544,6 +555,9 @@ export function FamilyDashboard({
   }, [activeFamilyId])
 
   const activeFamily = families.find((family) => family.id === activeFamilyId)
+  const activeFamilyIdForInvite = activeFamily?.id
+  const canManageFamilyInvites =
+    activeFamily?.role === "owner" || activeFamily?.can_invite === true
   const activeFamilyIndex = families.findIndex(
     (family) => family.id === activeFamilyId
   )
@@ -557,9 +571,10 @@ export function FamilyDashboard({
     new Date(clock).toISOString().slice(0, 10) > `${activeFamily.year}-12-31`
 
   useEffect(() => {
-    if (!settingsOpen || activeFamily?.role !== "owner") return
+    if (!settingsOpen || !activeFamilyIdForInvite || !canManageFamilyInvites)
+      return
     let active = true
-    const familyId = activeFamily.id
+    const familyId = activeFamilyIdForInvite
     async function loadInvite() {
       try {
         const { data, error } = await client
@@ -585,7 +600,7 @@ export function FamilyDashboard({
     return () => {
       active = false
     }
-  }, [activeFamily?.id, activeFamily?.role, client, settingsOpen])
+  }, [activeFamilyIdForInvite, canManageFamilyInvites, client, settingsOpen])
   const cachedTheme = useMemo(() => readThemeCache(pathname), [pathname])
   const themePending = !activeFamily && isLoading
   const useCachedTheme = themePending && Boolean(cachedTheme)
@@ -757,15 +772,35 @@ export function FamilyDashboard({
         if (active) {
           setDetails(nextDetails)
           setDetailsFamilyId(activeFamilyId)
+          if (treeTransitionFamilyRef.current === activeFamilyId) {
+            treeTransitionFamilyRef.current = ""
+            setTreePixelPhase("reveal")
+          }
         }
       })
       .catch((error: unknown) => {
-        if (active) notifyError(messageFromError(error))
+        if (active) {
+          notifyError(messageFromError(error))
+          if (treeTransitionFamilyRef.current === activeFamilyId) {
+            treeTransitionFamilyRef.current = ""
+            pendingTreeFamilyRef.current = ""
+            setTreePixelPhase("idle")
+          }
+        }
       })
     return () => {
       active = false
     }
   }, [activeFamilyId, client])
+
+  useEffect(() => {
+    if (view !== "tree") {
+      if (activeFamilyRef.current !== treeTransitionFamilyRef.current) {
+        treeTransitionFamilyRef.current = ""
+      }
+      pendingTreeFamilyRef.current = ""
+    }
+  }, [view])
 
   useEffect(() => {
     if (!activeFamilyId) return
@@ -818,9 +853,10 @@ export function FamilyDashboard({
           filter: `family_id=eq.${activeFamilyId}`,
         },
         () =>
-          void refreshDetails(activeFamilyId).catch((error: unknown) =>
-            notifyError(messageFromError(error))
-          )
+          void Promise.all([
+            refreshDetails(activeFamilyId),
+            refreshFamilies(),
+          ]).catch((error: unknown) => notifyError(messageFromError(error)))
       )
       .on(
         "postgres_changes",
@@ -1350,7 +1386,7 @@ export function FamilyDashboard({
   async function copyInviteLink() {
     if (
       !activeFamily ||
-      activeFamily.role !== "owner" ||
+      (activeFamily.role !== "owner" && !activeFamily.can_invite) ||
       ownerInvite?.family_id !== activeFamily.id
     )
       return
@@ -1360,6 +1396,42 @@ export function FamilyDashboard({
       notifySuccess("Family invite link copied.")
     } catch (error) {
       reportError(error)
+    }
+  }
+
+  async function assignInviteDelegate(userId: string) {
+    if (!activeFamily || activeFamily.role !== "owner") return
+    const familyId = activeFamily.id
+    setIsSubmitting(true)
+    try {
+      const { error } = await client.rpc("set_family_invite_delegate", {
+        p_family_id: familyId,
+        p_user_id: userId || null,
+      })
+      if (error) throw new Error(error.message)
+      setDetails((current) => ({
+        ...current,
+        members: current.members.map((member) => ({
+          ...member,
+          can_invite: member.id === userId,
+        })),
+      }))
+      setFamilies((current) =>
+        current.map((family) =>
+          family.id === familyId
+            ? { ...family, can_invite: user.id === userId }
+            : family
+        )
+      )
+      notifySuccess(
+        userId
+          ? "Invite permission updated. Only this member can invite alongside you."
+          : "The additional invite permission was removed."
+      )
+    } catch (error) {
+      reportError(error)
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -1741,19 +1813,52 @@ export function FamilyDashboard({
         parentName: member.display_name,
       })),
   ])
-  function selectFamily(id: string) {
-    if (id === activeFamilyId) return
-    const previousIndex = families.findIndex(
-      (family) => family.id === activeFamilyId
-    )
-    const nextIndex = families.findIndex((family) => family.id === id)
-    setTreeDirection(nextIndex > previousIndex ? "right" : "left")
+  function applyFamilySelection(id: string, keepTreeVisible = false) {
     activeFamilyRef.current = id
     setSettingsOpen(false)
     setOwnerInvite(null)
-    clearFamilyDetails()
+    if (!keepTreeVisible) clearFamilyDetails()
     setChildName("")
     setActiveFamilyId(id)
+  }
+
+  function selectFamily(id: string) {
+    if (
+      id === activeFamilyId ||
+      (view === "tree" &&
+        (treePixelPhase !== "idle" || treeTransitionFamilyRef.current))
+    )
+      return
+    if (view === "tree") {
+      pendingTreeFamilyRef.current = id
+      treeTransitionFamilyRef.current = id
+      setTreePixelPhase("cover")
+      return
+    }
+    pendingTreeFamilyRef.current = ""
+    treeTransitionFamilyRef.current = ""
+    setTreePixelPhase("idle")
+    applyFamilySelection(id)
+  }
+
+  function handleTreePixelsCovered() {
+    const nextFamilyId = pendingTreeFamilyRef.current
+    pendingTreeFamilyRef.current = ""
+    if (nextFamilyId) {
+      applyFamilySelection(nextFamilyId, true)
+    } else if (
+      treeTransitionFamilyRef.current === activeFamilyId &&
+      detailsFamilyId !== activeFamilyId
+    ) {
+      return
+    } else {
+      setTreePixelPhase("reveal")
+    }
+  }
+
+  function handleTreePixelsRevealed() {
+    treeTransitionFamilyRef.current = ""
+    setTreePixelPhase("idle")
   }
 
   function handleTreeTouchStart(event: TouchEvent<HTMLDivElement>) {
@@ -2057,72 +2162,75 @@ export function FamilyDashboard({
           <div
             aria-label="Family tree"
             className="tree-page-scroll"
-            key={activeFamilyId}
             role="region"
             tabIndex={0}
           >
-            <div className="tree-page-stage">
-              {detailsFamilyId === activeFamilyId &&
-              details.members.length > 0 ? (
+            <div className="tree-page-stage relative">
+              {activeFamily &&
+              details.members.length > 0 &&
+              (detailsFamilyId === activeFamilyId ||
+                treePixelPhase === "cover") ? (
                 <div
-                  className={`tree-slide tree-slide--${treeDirection}`}
-                  key={activeFamilyId}
+                  className="tree-scene relative mx-auto max-w-5xl touch-pan-y"
+                  onTouchStart={handleTreeTouchStart}
+                  onTouchCancel={() => {
+                    treeTouchStart.current = null
+                  }}
+                  onTouchEnd={handleTreeTouchEnd}
+                  onClickCapture={(event) => {
+                    if (suppressTreeClick.current) {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      suppressTreeClick.current = false
+                    }
+                  }}
                 >
-                  <div
-                    className="tree-scene relative mx-auto max-w-5xl touch-pan-y"
-                    onTouchStart={handleTreeTouchStart}
-                    onTouchCancel={() => {
-                      treeTouchStart.current = null
-                    }}
-                    onTouchEnd={handleTreeTouchEnd}
-                    onClickCapture={(event) => {
-                      if (suppressTreeClick.current) {
-                        event.preventDefault()
-                        event.stopPropagation()
-                        suppressTreeClick.current = false
-                      }
-                    }}
-                  >
-                    {previousFamily && (
-                      <div
-                        aria-hidden="true"
-                        className="tree-neighbor tree-neighbor--left"
-                      >
-                        <FamilyTree
-                          currentUserId={user.id}
-                          members={[]}
-                          palette={familyPalette(previousFamily)}
-                          theme={previousFamily.tree_theme}
-                          onSelect={openList}
-                        />
-                      </div>
-                    )}
-                    {nextFamily && (
-                      <div
-                        aria-hidden="true"
-                        className="tree-neighbor tree-neighbor--right"
-                      >
-                        <FamilyTree
-                          currentUserId={user.id}
-                          members={[]}
-                          palette={familyPalette(nextFamily)}
-                          theme={nextFamily.tree_theme}
-                          onSelect={openList}
-                        />
-                      </div>
-                    )}
-                    <div className="relative z-10">
+                  {previousFamily && (
+                    <div
+                      aria-hidden="true"
+                      className="tree-neighbor tree-neighbor--left"
+                    >
                       <FamilyTree
                         currentUserId={user.id}
-                        members={treeMembers}
-                        palette={
-                          activeFamily ? familyPalette(activeFamily) : undefined
-                        }
-                        theme={activeFamily?.tree_theme ?? "classic"}
+                        members={[]}
+                        palette={familyPalette(previousFamily)}
+                        theme={previousFamily.tree_theme}
                         onSelect={openList}
                       />
                     </div>
+                  )}
+                  {nextFamily && (
+                    <div
+                      aria-hidden="true"
+                      className="tree-neighbor tree-neighbor--right"
+                    >
+                      <FamilyTree
+                        currentUserId={user.id}
+                        members={[]}
+                        palette={familyPalette(nextFamily)}
+                        theme={nextFamily.tree_theme}
+                        onSelect={openList}
+                      />
+                    </div>
+                  )}
+                  <div className="tree-main relative z-10" key={activeFamilyId}>
+                    <FamilyTree
+                      currentUserId={user.id}
+                      members={treeMembers}
+                      palette={
+                        activeFamily ? familyPalette(activeFamily) : undefined
+                      }
+                      theme={activeFamily?.tree_theme ?? "classic"}
+                      onSelect={openList}
+                    />
                   </div>
+                  <TreePixelTransition
+                    animateOnMount={view === "tree"}
+                    onCovered={handleTreePixelsCovered}
+                    onRevealed={handleTreePixelsRevealed}
+                    palette={familyPalette(activeFamily)}
+                    phase={treePixelPhase}
+                  />
                 </div>
               ) : (
                 <p className="py-8 text-center text-sm">
@@ -2147,7 +2255,7 @@ export function FamilyDashboard({
               <button
                 aria-label="Previous tree"
                 className="flex size-11 shrink-0 items-center justify-center rounded-full bg-background text-foreground shadow-sm transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40"
-                disabled={!previousFamily}
+                disabled={!previousFamily || treePixelPhase !== "idle"}
                 onClick={() =>
                   previousFamily && selectFamily(previousFamily.id)
                 }
@@ -2163,6 +2271,7 @@ export function FamilyDashboard({
                     }
                     aria-label={`${family.name} (${family.year})`}
                     className="flex size-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    disabled={treePixelPhase !== "idle"}
                     key={family.id}
                     onClick={() => selectFamily(family.id)}
                     title={`${family.name} · ${family.year}`}
@@ -2181,7 +2290,7 @@ export function FamilyDashboard({
               <button
                 aria-label="Next tree"
                 className="flex size-11 shrink-0 items-center justify-center rounded-full bg-background text-foreground shadow-sm transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-40"
-                disabled={!nextFamily}
+                disabled={!nextFamily || treePixelPhase !== "idle"}
                 onClick={() => nextFamily && selectFamily(nextFamily.id)}
                 type="button"
               >
@@ -2241,14 +2350,14 @@ export function FamilyDashboard({
                     {activeFamily.name}
                   </h2>
                 </div>
-                {activeFamily.role === "owner" && (
+                {canManageFamilyInvites && (
                   <Sheet
                     open={settingsOpen}
                     onOpenChange={(open) => {
                       setSettingsOpen(open)
                       setOwnerInvite(null)
                       setInviteLoading(open)
-                      if (open) {
+                      if (open && activeFamily.role === "owner") {
                         setThemeDraft(currentThemeDraft(activeFamily))
                         setCustomThemeName(
                           `Custom theme ${activeFamily.customThemes.length + 1}`
@@ -2278,7 +2387,9 @@ export function FamilyDashboard({
                           {activeFamily.name} settings
                         </SheetTitle>
                         <SheetDescription>
-                          Manage this family&apos;s invitation and tree.
+                          {activeFamily.role === "owner"
+                            ? "Manage this family’s invitation, invite delegate, and tree."
+                            : "Share this family’s invitation with someone new."}
                         </SheetDescription>
                       </SheetHeader>
                       <div className="space-y-5 px-4 pb-6">
@@ -2307,8 +2418,12 @@ export function FamilyDashboard({
                                   role="status"
                                 >
                                   {familyYearEnded
-                                    ? "This family year has ended. Create a new family for a new invite."
-                                    : "This invite has expired. Update its expiration before sharing or regenerating it."}
+                                    ? activeFamily.role === "owner"
+                                      ? "This family year has ended. Create a new family for a new invite."
+                                      : "This family year has ended. Ask the family owner for a new invite."
+                                    : activeFamily.role === "owner"
+                                      ? "This invite has expired. Update its expiration before sharing or regenerating it."
+                                      : "This invite has expired. Ask the family owner to renew it before sharing."}
                                 </p>
                               )}
                               <div className="flex flex-wrap gap-2">
@@ -2322,65 +2437,69 @@ export function FamilyDashboard({
                                 >
                                   <Copy aria-hidden="true" /> Copy invite link
                                 </Button>
-                                <Button
-                                  className="gap-2 text-sm"
-                                  disabled={isSubmitting || inviteExpired}
-                                  onClick={() => void regenerateInvite()}
-                                  size="sm"
-                                  type="button"
-                                  variant="outline"
-                                >
-                                  <RefreshCw aria-hidden="true" /> New invite
-                                </Button>
-                              </div>
-                              <form
-                                className="space-y-2"
-                                onSubmit={(event) =>
-                                  void saveInviteExpiration(event)
-                                }
-                              >
-                                <label
-                                  className="block text-sm font-medium"
-                                  htmlFor="invite-expiry"
-                                >
-                                  Valid through (UTC)
-                                </label>
-                                <div className="flex flex-wrap gap-2">
-                                  <Input
-                                    disabled={familyYearEnded}
-                                    id="invite-expiry"
-                                    className="w-auto"
-                                    min={new Date(clock)
-                                      .toISOString()
-                                      .slice(0, 10)}
-                                    max={`${activeFamily.year}-12-31`}
-                                    onChange={(event) =>
-                                      setExpiresOn(event.target.value)
-                                    }
-                                    required
-                                    type="date"
-                                    value={expiresOn}
-                                  />
+                                {activeFamily.role === "owner" && (
                                   <Button
-                                    className="text-sm"
-                                    disabled={
-                                      isSubmitting ||
-                                      !expiresOn ||
-                                      familyYearEnded
-                                    }
+                                    className="gap-2 text-sm"
+                                    disabled={isSubmitting || inviteExpired}
+                                    onClick={() => void regenerateInvite()}
                                     size="sm"
-                                    type="submit"
+                                    type="button"
                                     variant="outline"
                                   >
-                                    Save expiration
+                                    <RefreshCw aria-hidden="true" /> New invite
                                   </Button>
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                  The invite expires at the end of this UTC
-                                  date, no later than the end of{" "}
-                                  {activeFamily.year}.
-                                </p>
-                              </form>
+                                )}
+                              </div>
+                              {activeFamily.role === "owner" && (
+                                <form
+                                  className="space-y-2"
+                                  onSubmit={(event) =>
+                                    void saveInviteExpiration(event)
+                                  }
+                                >
+                                  <label
+                                    className="block text-sm font-medium"
+                                    htmlFor="invite-expiry"
+                                  >
+                                    Valid through (UTC)
+                                  </label>
+                                  <div className="flex flex-wrap gap-2">
+                                    <Input
+                                      disabled={familyYearEnded}
+                                      id="invite-expiry"
+                                      className="w-auto"
+                                      min={new Date(clock)
+                                        .toISOString()
+                                        .slice(0, 10)}
+                                      max={`${activeFamily.year}-12-31`}
+                                      onChange={(event) =>
+                                        setExpiresOn(event.target.value)
+                                      }
+                                      required
+                                      type="date"
+                                      value={expiresOn}
+                                    />
+                                    <Button
+                                      className="text-sm"
+                                      disabled={
+                                        isSubmitting ||
+                                        !expiresOn ||
+                                        familyYearEnded
+                                      }
+                                      size="sm"
+                                      type="submit"
+                                      variant="outline"
+                                    >
+                                      Save expiration
+                                    </Button>
+                                  </div>
+                                  <p className="text-xs text-muted-foreground">
+                                    The invite expires at the end of this UTC
+                                    date, no later than the end of{" "}
+                                    {activeFamily.year}.
+                                  </p>
+                                </form>
+                              )}
                             </>
                           ) : (
                             <p className="text-sm text-muted-foreground">
@@ -2389,7 +2508,45 @@ export function FamilyDashboard({
                             </p>
                           )}
                         </section>
-                        <section className="space-y-2 border-t border-border pt-4">
+                        {activeFamily.role === "owner" && (
+                          <section className="space-y-2 border-t border-border pt-4">
+                            <h3 className="text-sm font-bold">
+                              Invite delegate
+                            </h3>
+                            <p className="text-xs text-muted-foreground">
+                              Allow one family member to share this invite. Only
+                              the tree owner can change this permission.
+                            </p>
+                            <select
+                              aria-label="Member allowed to invite"
+                              className="h-10 w-full rounded-lg border border-border bg-background px-3"
+                              disabled={isSubmitting}
+                              onChange={(event) =>
+                                void assignInviteDelegate(event.target.value)
+                              }
+                              value={
+                                details.members.find(
+                                  (member) => member.can_invite
+                                )?.id ?? ""
+                              }
+                            >
+                              <option value="">
+                                No additional invite member
+                              </option>
+                              {details.members
+                                .filter((member) => member.role === "member")
+                                .map((member) => (
+                                  <option key={member.id} value={member.id}>
+                                    {member.display_name}
+                                  </option>
+                                ))}
+                            </select>
+                          </section>
+                        )}
+                        <section
+                          className="space-y-2 border-t border-border pt-4"
+                          hidden={activeFamily.role !== "owner"}
+                        >
                           <h3 className="text-sm font-bold">Tree theme</h3>
                           {themeDraft && draftPalette && (
                             <div
@@ -2479,7 +2636,10 @@ export function FamilyDashboard({
                                     className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-semibold ${themeDraft?.kind === "saved" && themeDraft.theme.id === theme.id ? "border-accent-red ring-2 ring-accent-red/30" : "border-border"}`}
                                     disabled={isSavingTreeTheme}
                                     onClick={() =>
-                                      setThemeDraft({ kind: "saved", theme })
+                                      setThemeDraft({
+                                        kind: "saved",
+                                        theme,
+                                      })
                                     }
                                     type="button"
                                   >
@@ -2605,7 +2765,10 @@ export function FamilyDashboard({
                               : "Apply a random theme now and save it later. Each family can save up to five."}
                           </p>
                         </section>
-                        <section className="space-y-2 border-t border-border pt-4">
+                        <section
+                          className="space-y-2 border-t border-border pt-4"
+                          hidden={activeFamily.role !== "owner"}
+                        >
                           <Button
                             disabled={isSubmitting || !canDeleteFamily}
                             onClick={() => void deleteFamily()}
