@@ -1,7 +1,7 @@
 import { toast } from "@/components/ui/toast"
 
 export function notifyError(message: string) {
-  toast.add({ title: message, type: "error", priority: "high", timeout: 0 })
+  toast.add({ title: message, type: "error", priority: "high" })
 }
 
 export function notifySuccess(message: string) {

@@ -44,10 +44,12 @@ function AuthenticatedApp({ client }: AuthenticatedAppProps) {
 
   useEffect(() => {
     let isActive = true
+    let authEventReceived = false
     const {
       data: { subscription },
     } = client.auth.onAuthStateChange((_event, nextSession) => {
       if (!isActive) return
+      authEventReceived = true
       setSession(nextSession)
       setIsLoading(false)
     })
@@ -55,7 +57,7 @@ function AuthenticatedApp({ client }: AuthenticatedAppProps) {
     client.auth
       .getSession()
       .then(({ data, error }) => {
-        if (!isActive) return
+        if (!isActive || authEventReceived) return
         if (error) {
           notifyError(error.message)
         } else {
@@ -64,7 +66,7 @@ function AuthenticatedApp({ client }: AuthenticatedAppProps) {
         setIsLoading(false)
       })
       .catch((error: unknown) => {
-        if (!isActive) return
+        if (!isActive || authEventReceived) return
         notifyError(
           error instanceof Error
             ? error.message

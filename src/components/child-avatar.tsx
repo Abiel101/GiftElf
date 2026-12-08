@@ -60,6 +60,16 @@ export const CHILD_ICONS: Option<PixelIcon>[] = [
   ]),
 ]
 
+export function getAvatarLabel(icon: AvatarIcon) {
+  const character = CHILD_ICONS.find((option) => option.value === icon)
+  if (character) return character.label.replace(/ \(female\)$/, "")
+
+  return icon
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ")
+}
+
 export function isPixelIcon(icon: string): icon is PixelIcon {
   return CHILD_ICONS.some((option) => option.value === icon)
 }

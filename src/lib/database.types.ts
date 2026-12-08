@@ -58,6 +58,18 @@ export type ChildIcon = PixelIcon
 export type AvatarIcon = OrnamentIcon | PixelIcon
 
 export type GiftCategory = "want" | "need" | "gift_card" | "nice_to_have"
+export type ProductCategory =
+  | "technology"
+  | "books"
+  | "toys_games"
+  | "clothing"
+  | "home"
+  | "beauty"
+  | "sports_outdoors"
+  | "food_drink"
+  | "experiences"
+  | "gift_cards"
+  | "other"
 
 export type Database = {
   public: {
@@ -263,6 +275,24 @@ export type Database = {
           created_at?: string
         }
       >
+      wish_list_categories: Table<
+        {
+          id: string
+          list_id: string
+          family_id: string
+          owner_id: string
+          name: string
+          created_at: string
+        },
+        {
+          id?: string
+          list_id: string
+          family_id: string
+          owner_id: string
+          name: string
+          created_at?: string
+        }
+      >
       gifts: Table<
         {
           id: string
@@ -274,6 +304,8 @@ export type Database = {
           store: string | null
           price: number | null
           category: GiftCategory
+          topic_category: ProductCategory | null
+          custom_category_id: string | null
           image_url: string | null
           notes: string | null
           created_at: string
@@ -288,6 +320,8 @@ export type Database = {
           store?: string | null
           price?: number | null
           category?: GiftCategory
+          topic_category?: ProductCategory | null
+          custom_category_id?: string | null
           image_url?: string | null
           notes?: string | null
           created_at?: string

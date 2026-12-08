@@ -12,6 +12,7 @@ import {
 } from "react"
 import {
   Camera,
+  Check,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -34,6 +35,7 @@ import { AvatarPicker } from "@/components/avatar-picker"
 import {
   AvatarGlyph,
   ChildAvatar,
+  getAvatarLabel,
   isPixelIcon,
 } from "@/components/child-avatar"
 import { FamilyTree } from "@/components/family-tree"
@@ -471,6 +473,7 @@ export function FamilyDashboard({
   const [avatarIcon, setAvatarIcon] = useState<AvatarIcon>("gift")
   const [avatarPhoto, setAvatarPhoto] = useState<string | null>(null)
   const [processingPhoto, setProcessingPhoto] = useState(false)
+  const [ornamentCustomizerOpen, setOrnamentCustomizerOpen] = useState(false)
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { ownerId, childId } = useParams()
@@ -2841,6 +2844,52 @@ export function FamilyDashboard({
                     className="grid gap-4 sm:grid-cols-2"
                     onSubmit={saveProfile}
                   >
+                    <div className="flex flex-col items-center gap-4 rounded-3xl border border-border bg-muted/40 p-5 text-center sm:col-span-2 sm:flex-row sm:text-left">
+                      <Avatar className="size-24 shrink-0 border-4 border-white shadow-md sm:size-28">
+                        {avatarPhoto && (
+                          <AvatarImage alt="" src={avatarPhoto} />
+                        )}
+                        <AvatarFallback
+                          style={{ backgroundColor: avatarColor }}
+                        >
+                          <AvatarGlyph
+                            className={
+                              isPixelIcon(avatarIcon)
+                                ? "size-14"
+                                : "size-10 text-white"
+                            }
+                            icon={avatarIcon}
+                          />
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold tracking-[0.16em] text-muted-foreground uppercase">
+                          Your tree ornament
+                        </p>
+                        <p className="mt-1 text-lg font-bold text-lighter-black">
+                          {displayName.trim() || "Make it yours"}
+                        </p>
+                        <p
+                          aria-live="polite"
+                          className="mt-1 inline-flex rounded-full bg-white px-3 py-1 text-sm font-semibold text-lighter-black"
+                        >
+                          {getAvatarLabel(avatarIcon)}
+                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          Choose the character, color, and optional photo your
+                          family sees.
+                        </p>
+                        <Button
+                          className="mt-3 rounded-full"
+                          onClick={() => setOrnamentCustomizerOpen(true)}
+                          type="button"
+                          variant="outline"
+                        >
+                          <ImagePlus aria-hidden="true" />
+                          Customize Tree Ornament
+                        </Button>
+                      </div>
+                    </div>
                     <fieldset className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-muted/40 p-3 sm:col-span-2 sm:justify-between sm:px-4">
                       <legend className="px-1 text-sm font-semibold text-lighter-black">
                         Do you have children?
@@ -2920,77 +2969,6 @@ export function FamilyDashboard({
                         value={thingsTheyLike}
                       />
                     </label>
-                    <div className="space-y-2 sm:col-span-2">
-                      <p className="text-sm font-semibold text-lighter-black">
-                        Your tree character
-                      </p>
-                      <AvatarPicker
-                        color={avatarColor}
-                        includeIcons
-                        onChange={setAvatarIcon}
-                        value={avatarIcon}
-                      />
-                      <div className="flex flex-wrap gap-2">
-                        {ORNAMENT_COLORS.map((color) => (
-                          <button
-                            aria-label={`Ornament color ${color}`}
-                            aria-pressed={avatarColor === color}
-                            className={`size-12 rounded-full border-2 transition-transform ${avatarColor === color ? "scale-105 border-lighter-black ring-2 ring-lighter-black/20" : "border-white shadow"}`}
-                            key={color}
-                            onClick={() => setAvatarColor(color)}
-                            style={{ backgroundColor: color }}
-                            type="button"
-                          />
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3">
-                        <Avatar className="size-16">
-                          {avatarPhoto && (
-                            <AvatarImage alt="" src={avatarPhoto} />
-                          )}
-                          <AvatarFallback
-                            style={{ backgroundColor: avatarColor }}
-                          >
-                            <AvatarGlyph
-                              className={
-                                isPixelIcon(avatarIcon)
-                                  ? "size-10"
-                                  : "size-7 text-white"
-                              }
-                              icon={avatarIcon}
-                            />
-                          </AvatarFallback>
-                        </Avatar>
-                        <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-lighter-black focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring hover:bg-muted">
-                          <ImagePlus aria-hidden="true" className="size-4" />
-                          {processingPhoto
-                            ? "Processing photo…"
-                            : "Choose photo"}
-                          <input
-                            accept="image/jpeg,image/png,image/webp"
-                            aria-label="Choose profile photo"
-                            className="sr-only"
-                            disabled={processingPhoto || isSubmitting}
-                            onChange={(event) => void choosePhoto(event)}
-                            type="file"
-                          />
-                        </label>
-                        {avatarPhoto && (
-                          <Button
-                            disabled={processingPhoto}
-                            onClick={() => setAvatarPhoto(null)}
-                            type="button"
-                            variant="outline"
-                          >
-                            Remove photo
-                          </Button>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        JPEG, PNG, or WebP up to 5 MB. Your photo is visible to
-                        your family. Save your profile to apply changes.
-                      </p>
-                    </div>
                     <label className="flex items-center gap-2 text-sm text-lighter-black sm:col-span-2">
                       <input
                         checked={shareAge}
@@ -3007,6 +2985,157 @@ export function FamilyDashboard({
                       Save changes
                     </Button>
                   </form>
+                  <Sheet
+                    onOpenChange={setOrnamentCustomizerOpen}
+                    open={ornamentCustomizerOpen}
+                  >
+                    <SheetContent
+                      className="mx-auto max-h-[92dvh] w-full max-w-xl overflow-hidden rounded-t-[2rem] border-0 bg-background p-0 shadow-2xl sm:rounded-t-[2rem]"
+                      side="bottom"
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="mx-auto mt-3 h-1.5 w-12 shrink-0 rounded-full bg-border"
+                      />
+                      <SheetHeader className="px-5 pt-4 pb-3 sm:px-7">
+                        <SheetTitle className="text-2xl font-bold tracking-tight">
+                          Customize Tree Ornament
+                        </SheetTitle>
+                        <SheetDescription>
+                          Pick the character, color, and optional photo shown
+                          on your family tree.
+                        </SheetDescription>
+                      </SheetHeader>
+                      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-4 sm:px-7">
+                        <div className="sticky top-0 z-10 flex items-center gap-4 rounded-2xl border border-border bg-white p-4">
+                          <Avatar className="size-20 shrink-0 border-4 border-white shadow-md">
+                            {avatarPhoto && (
+                              <AvatarImage alt="" src={avatarPhoto} />
+                            )}
+                            <AvatarFallback
+                              style={{ backgroundColor: avatarColor }}
+                            >
+                              <AvatarGlyph
+                                className={
+                                  isPixelIcon(avatarIcon)
+                                    ? "size-12"
+                                    : "size-9 text-white"
+                                }
+                                icon={avatarIcon}
+                              />
+                            </AvatarFallback>
+                          </Avatar>
+                          <div>
+                            <p className="font-bold text-lighter-black">
+                              {displayName.trim() || "Your tree ornament"}
+                            </p>
+                            <p
+                              aria-live="polite"
+                              className="mt-1 inline-flex rounded-full bg-muted px-3 py-1 text-sm font-semibold text-lighter-black"
+                            >
+                              {getAvatarLabel(avatarIcon)}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              Preview updates as you customize.
+                            </p>
+                          </div>
+                        </div>
+                        <section className="space-y-3">
+                          <h3 className="text-sm font-semibold text-lighter-black">
+                            Choose a color
+                          </h3>
+                          <div className="flex flex-wrap gap-3">
+                            {ORNAMENT_COLORS.map((color) => (
+                              <button
+                                aria-label={`Ornament color ${color}`}
+                                aria-pressed={avatarColor === color}
+                                className={`grid size-11 place-items-center rounded-full border-2 transition-transform ${avatarColor === color ? "scale-105 border-lighter-black ring-2 ring-lighter-black/20" : "border-white shadow"}`}
+                                key={color}
+                                onClick={() => setAvatarColor(color)}
+                                style={{ backgroundColor: color }}
+                                type="button"
+                              >
+                                {avatarColor === color && (
+                                  <Check
+                                    aria-hidden="true"
+                                    className="size-5 text-white drop-shadow"
+                                  />
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                        <section className="space-y-3">
+                          <h3 className="text-sm font-semibold text-lighter-black">
+                            Choose an icon or character
+                          </h3>
+                          <AvatarPicker
+                            collapsible
+                            color={avatarColor}
+                            includeIcons
+                            onChange={setAvatarIcon}
+                            value={avatarIcon}
+                          />
+                        </section>
+                        <section className="space-y-3 rounded-2xl border border-border bg-white p-4">
+                          <div>
+                            <h3 className="text-sm font-semibold text-lighter-black">
+                              Add a profile photo
+                            </h3>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              JPEG, PNG, or WebP up to 5 MB. Your photo is
+                              visible to your family.
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border px-4 text-sm font-medium text-lighter-black focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring hover:bg-muted">
+                              <ImagePlus
+                                aria-hidden="true"
+                                className="size-4"
+                              />
+                              {processingPhoto
+                                ? "Processing photo…"
+                                : "Choose photo"}
+                              <input
+                                accept="image/jpeg,image/png,image/webp"
+                                aria-label="Choose profile photo"
+                                className="sr-only"
+                                disabled={processingPhoto || isSubmitting}
+                                onChange={(event) =>
+                                  void choosePhoto(event)
+                                }
+                                type="file"
+                              />
+                            </label>
+                            {avatarPhoto && (
+                              <Button
+                                disabled={processingPhoto}
+                                onClick={() => setAvatarPhoto(null)}
+                                type="button"
+                                variant="outline"
+                              >
+                                Remove photo
+                              </Button>
+                            )}
+                          </div>
+                        </section>
+                        <p className="text-xs leading-5 text-muted-foreground">
+                          Finish customizing, then choose Save changes on the
+                          Details tab to apply your updates.
+                        </p>
+                      </div>
+                      <div className="border-t border-border bg-background/95 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-7">
+                        <Button
+                          className="h-12 w-full rounded-full"
+                          disabled={processingPhoto}
+                          onClick={() => setOrnamentCustomizerOpen(false)}
+                          type="button"
+                        >
+                          Done customizing
+                        </Button>
+                      </div>
+                    </SheetContent>
+                  </Sheet>
                 </TabsContent>
                 <TabsContent value="appearance">
                   <fieldset className="personal-theme-options space-y-3">
@@ -3280,29 +3409,18 @@ export function FamilyDashboard({
               </Tabs>
             )}
             {view === "list" && activeFamily && (
-              <section className="space-y-5 rounded-2xl bg-white p-5 shadow-lg sm:p-8">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+              <section className="space-y-5 rounded-3xl bg-white p-5 shadow-lg sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="font-mono text-xs tracking-[0.18em] text-accent-red uppercase">
+                    <p className="font-mono text-[10px] tracking-[0.18em] text-muted-foreground uppercase">
                       {selectedChild?.display_name ??
                         selectedMember?.display_name ??
                         "Family"}{" "}
                       · {activeFamily.year}
                     </p>
-                    <h2 className="text-2xl font-bold text-lighter-black">
-                      Wish list
-                    </h2>
                     {selectedChild && selectedMember && (
-                      <p className="mt-1 text-sm text-muted-foreground">
+                      <p className="mt-1 text-xs text-muted-foreground">
                         Child of {selectedMember.display_name}
-                      </p>
-                    )}
-                    {!selectedChild && selectedMember && (
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {selectedMember.favorite_items.length > 0 &&
-                          `Favorites: ${selectedMember.favorite_items.join(", ")}`}
-                        {selectedMember.things_they_like.length > 0 &&
-                          ` · Likes: ${selectedMember.things_they_like.join(", ")}`}
                       </p>
                     )}
                   </div>
@@ -3329,6 +3447,14 @@ export function FamilyDashboard({
                     client={client}
                     familyId={activeFamily.id}
                     familyYear={activeFamily.year}
+                    favoriteItems={
+                      !selectedChild ? (selectedMember?.favorite_items ?? []) : []
+                    }
+                    thingsTheyLike={
+                      !selectedChild
+                        ? (selectedMember?.things_they_like ?? [])
+                        : []
+                    }
                     ownerId={listOwnerId}
                     childId={childId ?? null}
                     canManage={
@@ -3354,10 +3480,10 @@ export function FamilyDashboard({
                     createTeamUp={createTeamUp}
                   />
                 )}
-                <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground">
+                <p className="flex items-center gap-2 rounded-xl bg-[#e8f1f3] px-3 py-2.5 text-[11px] leading-5 text-muted-foreground">
                   <Gift
                     aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0 text-accent-red"
+                    className="size-4 shrink-0 text-primary"
                   />
                   The gift owner cannot see claims or team-up activity. This is
                   enforced by database row-level security.

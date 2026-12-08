@@ -14,8 +14,11 @@ import {
 
 const toast = ToastPrimitive.createToastManager()
 
-function ToastProvider({ ...props }: ToastPrimitive.Provider.Props) {
-  return <ToastPrimitive.Provider {...props} />
+function ToastProvider({
+  timeout = 3000,
+  ...props
+}: ToastPrimitive.Provider.Props) {
+  return <ToastPrimitive.Provider timeout={timeout} {...props} />
 }
 
 function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {

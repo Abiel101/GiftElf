@@ -57,10 +57,22 @@ function findProduct(node: any): any {
     return null
   }
   const type = node["@type"]
-  if (type === "Product" || (Array.isArray(type) && type.includes("Product"))) {
+  const types = Array.isArray(type) ? type : [type]
+  if (
+    types.some(
+      (value) =>
+        typeof value === "string" &&
+        (value.toLowerCase() === "product" ||
+          value.toLowerCase().endsWith("/product"))
+    )
+  ) {
     return node
   }
-  return findProduct(node["@graph"])
+  for (const value of Object.values(node)) {
+    const found = findProduct(value)
+    if (found) return found
+  }
+  return null
 }
 
 function jsonLdProduct(html: string) {
@@ -149,17 +161,27 @@ Deno.serve(async (request) => {
     const html = (await response.text()).slice(0, MAX_BYTES)
     const base = response.url
     const product = jsonLdProduct(html)
-    const offer = Array.isArray(product?.offers) ? product.offers[0] : product?.offers
+    const offer = Array.isArray(product?.offers)
+      ? product.offers[0]
+      : product?.offers
+    const priceSpecification = Array.isArray(offer?.priceSpecification)
+      ? offer.priceSpecification[0]
+      : offer?.priceSpecification
 
     const title =
-      metaContent(html, ["og:title", "twitter:title"]) ??
+      metaContent(html, ["og:title", "twitter:title", "title"]) ??
       firstString(product?.name) ??
       (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]
         ? decode(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)![1])
         : null)
     const image =
       absolute(
-        metaContent(html, ["og:image", "og:image:secure_url", "twitter:image"]) ??
+        metaContent(html, [
+          "og:image",
+          "og:image:secure_url",
+          "twitter:image",
+          "image",
+        ]) ??
           firstString(product?.image) ??
           amazonImage(html),
         base
@@ -168,9 +190,14 @@ Deno.serve(async (request) => {
       metaContent(html, ["og:description", "twitter:description", "description"]) ??
       firstString(product?.description)
     const price = parsePrice(
-      metaContent(html, ["product:price:amount", "og:price:amount"]) ??
+      metaContent(html, [
+        "product:price:amount",
+        "og:price:amount",
+        "price",
+      ]) ??
         offer?.price ??
-        offer?.lowPrice
+        offer?.lowPrice ??
+        priceSpecification?.price
     )
 
     return json({

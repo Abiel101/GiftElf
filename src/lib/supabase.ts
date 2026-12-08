@@ -11,5 +11,11 @@ const supabaseKey =
 
 export const supabase =
   supabaseUrl && supabaseKey
-    ? createClient<Database>(supabaseUrl, supabaseKey)
+    ? createClient<Database>(supabaseUrl, supabaseKey, {
+        auth: {
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+          persistSession: true,
+        },
+      })
     : null
