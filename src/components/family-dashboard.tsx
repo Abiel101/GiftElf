@@ -1783,7 +1783,7 @@ export function FamilyDashboard({
               sideOffset={8}
             >
               <Menu.Popup
-                className="account-menu-popup max-h-[min(70dvh,32rem)] w-56 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-xl border border-border bg-background p-2 text-foreground shadow-xl outline-none"
+                className="account-menu-popup max-h-[min(70dvh,32rem)] w-56 max-w-[calc(100vw-5rem)] overflow-y-auto rounded-xl border border-border bg-background p-2 text-foreground shadow-xl outline-none data-[mobile=true]:w-[calc(100vw-5rem)] data-[mobile=true]:rounded-3xl data-[mobile=true]:p-4"
                 data-mobile={mobileMenu}
               >
                 <p className="max-w-60 truncate px-3 py-2 text-xs text-muted-foreground">
@@ -1857,7 +1857,7 @@ export function FamilyDashboard({
                   className="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium outline-none data-highlighted:bg-muted"
                   onClick={() => navigate("/profile")}
                 >
-                  Profile settings
+                  Profile
                 </Menu.Item>
                 <Menu.Item
                   className="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium outline-none data-highlighted:bg-muted"
@@ -2776,7 +2776,7 @@ export function FamilyDashboard({
                 className={() => navClass(view === "profile")}
                 to="/profile"
               >
-                Your profile
+                Profile
               </NavLink>
               <NavLink
                 className={() => navClass(view === "list")}
@@ -2789,7 +2789,7 @@ export function FamilyDashboard({
           <div className="min-w-0 space-y-6">
             {view === "profile" && (
               <Tabs
-                className="space-y-4 rounded-2xl bg-white p-5 shadow-lg"
+                className="space-y-5 rounded-3xl bg-white p-4 shadow-lg sm:p-6"
                 onValueChange={(value) => setProfileTab(String(value))}
                 value={
                   profileTab === "children" && !showChildrenTab
@@ -2798,39 +2798,39 @@ export function FamilyDashboard({
                 }
               >
                 <div>
-                  <h2 className="text-xl font-bold text-lighter-black">
-                    Profile settings
+                  <h2 className="text-2xl font-bold text-lighter-black sm:text-3xl">
+                    Profile
                   </h2>
                   <p className="text-sm text-muted-foreground">
-                    Manage your profile and personal appearance.
+                    Manage your details and how your family sees you.
                   </p>
                 </div>
                 <TabsList
                   aria-label="Profile settings"
-                  className="no-scrollbar h-auto max-w-full justify-start overflow-x-auto rounded-lg p-1 [&>*]:shrink-0 [&>*]:whitespace-nowrap"
+                  className="no-scrollbar h-auto w-full max-w-full justify-start overflow-x-auto rounded-full bg-muted p-1 [&>*]:min-h-10 [&>*]:shrink-0 [&>*]:rounded-full [&>*]:px-3 [&>*]:text-sm [&>*]:whitespace-nowrap"
                 >
                   <TabsTrigger
-                    className="rounded-md px-3 py-2 text-sm"
+                    className="rounded-full px-3 py-2 text-sm"
                     value="details"
                   >
-                    Profile details
+                    Details
                   </TabsTrigger>
                   <TabsTrigger
-                    className="rounded-md px-3 py-2 text-sm"
+                    className="rounded-full px-3 py-2 text-sm"
                     value="appearance"
                   >
                     Appearance
                   </TabsTrigger>
                   {showChildrenTab && (
                     <TabsTrigger
-                      className="rounded-md px-3 py-2 text-sm"
+                      className="rounded-full px-3 py-2 text-sm"
                       value="children"
                     >
                       Children
                     </TabsTrigger>
                   )}
                   <TabsTrigger
-                    className="rounded-md px-3 py-2 text-sm"
+                    className="rounded-full px-3 py-2 text-sm"
                     value="family-fun"
                   >
                     Family fun
@@ -2838,75 +2838,91 @@ export function FamilyDashboard({
                 </TabsList>
                 <TabsContent value="details">
                   <form
-                    className="grid gap-3 sm:grid-cols-2"
+                    className="grid gap-4 sm:grid-cols-2"
                     onSubmit={saveProfile}
                   >
-                    <p className="text-sm text-muted-foreground sm:col-span-2">
-                      Your birth year stays private; sharing an age label is
-                      optional.
-                    </p>
-                    <fieldset className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                      <legend className="mb-1 text-sm font-semibold text-lighter-black">
+                    <fieldset className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-muted/40 p-3 sm:col-span-2 sm:justify-between sm:px-4">
+                      <legend className="px-1 text-sm font-semibold text-lighter-black">
                         Do you have children?
                       </legend>
-                      {[true, false].map((answer) => (
-                        <Button
-                          aria-pressed={hasChildren === answer}
-                          disabled={answer === false && myChildren.length > 0}
-                          key={String(answer)}
-                          onClick={() => void answerHasChildren(answer)}
-                          size="sm"
-                          type="button"
-                          variant={
-                            hasChildren === answer ? "default" : "outline"
-                          }
-                        >
-                          {answer ? "Yes" : "No"}
-                        </Button>
-                      ))}
-                      <span className="text-xs text-muted-foreground">
+                      <div className="flex gap-1 rounded-full bg-muted p-1">
+                        {[true, false].map((answer) => (
+                          <Button
+                            aria-pressed={hasChildren === answer}
+                            className="min-w-16 rounded-full"
+                            disabled={answer === false && myChildren.length > 0}
+                            key={String(answer)}
+                            onClick={() => void answerHasChildren(answer)}
+                            size="sm"
+                            type="button"
+                            variant={
+                              hasChildren === answer ? "default" : "ghost"
+                            }
+                          >
+                            {answer ? "Yes" : "No"}
+                          </Button>
+                        ))}
+                      </div>
+                      <span className="basis-full text-xs text-muted-foreground sm:basis-auto">
                         Answer yes to add children and customize their profiles
                         in the Children tab.
                       </span>
                     </fieldset>
-                    <Input
-                      aria-label="Display name"
-                      className="h-11 rounded-lg px-3"
-                      maxLength={80}
-                      onChange={(event) => setDisplayName(event.target.value)}
-                      placeholder="Display name"
-                      required
-                      value={displayName}
-                    />
-                    <Input
-                      aria-label="Birth year"
-                      className="h-11 rounded-lg px-3"
-                      max={new Date().getFullYear()}
-                      min={1900}
-                      onChange={(event) => setBirthYear(event.target.value)}
-                      placeholder="Birth year (optional)"
-                      type="number"
-                      value={birthYear}
-                    />
-                    <Input
-                      aria-label="Favorite items"
-                      className="h-11 rounded-lg px-3"
-                      onChange={(event) => setFavoriteItems(event.target.value)}
-                      placeholder="Favorite items (comma separated)"
-                      value={favoriteItems}
-                    />
-                    <Input
-                      aria-label="Things you like"
-                      className="h-11 rounded-lg px-3"
-                      onChange={(event) =>
-                        setThingsTheyLike(event.target.value)
-                      }
-                      placeholder="Things you like (comma separated)"
-                      value={thingsTheyLike}
-                    />
+                    <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+                      Name
+                      <Input
+                        aria-label="Display name"
+                        className="h-12 rounded-2xl bg-white px-4 text-base text-foreground"
+                        maxLength={80}
+                        onChange={(event) => setDisplayName(event.target.value)}
+                        placeholder="Your name"
+                        required
+                        value={displayName}
+                      />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+                      Birth year
+                      <Input
+                        aria-label="Birth year"
+                        className="h-12 rounded-2xl bg-white px-4 text-base text-foreground"
+                        max={new Date().getFullYear()}
+                        min={1900}
+                        onChange={(event) => setBirthYear(event.target.value)}
+                        placeholder="Optional"
+                        type="number"
+                        value={birthYear}
+                      />
+                      <span className="font-normal">
+                        Private. Sharing an age label is optional.
+                      </span>
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+                      Favorite items
+                      <Input
+                        aria-label="Favorite items"
+                        className="h-12 rounded-2xl bg-white px-4 text-base text-foreground"
+                        onChange={(event) =>
+                          setFavoriteItems(event.target.value)
+                        }
+                        placeholder="Robotics, books, coffee"
+                        value={favoriteItems}
+                      />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-semibold text-muted-foreground">
+                      Things you like
+                      <Input
+                        aria-label="Things you like"
+                        className="h-12 rounded-2xl bg-white px-4 text-base text-foreground"
+                        onChange={(event) =>
+                          setThingsTheyLike(event.target.value)
+                        }
+                        placeholder="Add things separated by commas"
+                        value={thingsTheyLike}
+                      />
+                    </label>
                     <div className="space-y-2 sm:col-span-2">
                       <p className="text-sm font-semibold text-lighter-black">
-                        Your ornament or pixel character
+                        Your tree character
                       </p>
                       <AvatarPicker
                         color={avatarColor}
@@ -2919,7 +2935,7 @@ export function FamilyDashboard({
                           <button
                             aria-label={`Ornament color ${color}`}
                             aria-pressed={avatarColor === color}
-                            className={`size-8 rounded-full border-2 ${avatarColor === color ? "border-lighter-black" : "border-white shadow"}`}
+                            className={`size-12 rounded-full border-2 transition-transform ${avatarColor === color ? "scale-105 border-lighter-black ring-2 ring-lighter-black/20" : "border-white shadow"}`}
                             key={color}
                             onClick={() => setAvatarColor(color)}
                             style={{ backgroundColor: color }}
@@ -2984,12 +3000,11 @@ export function FamilyDashboard({
                       Share an approximate age with family members
                     </label>
                     <Button
-                      className="w-fit rounded-lg"
+                      className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 h-12 w-full rounded-full shadow-lg sm:static sm:w-fit"
                       disabled={isSubmitting || processingPhoto}
                       type="submit"
-                      variant="outline"
                     >
-                      Save profile
+                      Save changes
                     </Button>
                   </form>
                 </TabsContent>

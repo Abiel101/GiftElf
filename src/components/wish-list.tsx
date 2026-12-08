@@ -1,18 +1,11 @@
 import { useState, type FormEvent } from "react"
 import {
-  createColumnHelper,
-  createSortedRowModel,
-  rowSortingFeature,
-  sortFn_alphanumeric,
-  sortFn_text,
-  tableFeatures,
-  useTable,
-} from "@tanstack/react-table"
-import {
   Check,
+  Edit2,
   ExternalLink,
   Gift as GiftIcon,
   Plus,
+  Search,
   Trash2,
 } from "lucide-react"
 import { NavLink } from "react-router-dom"
@@ -26,18 +19,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { gifts as originalWishList } from "@/data/gifts"
 import type { Database, GiftCategory } from "@/lib/database.types"
 import { fetchLinkPreview } from "@/lib/link-preview"
+import type { LinkPreview } from "@/lib/link-preview"
 import { notifyError, notifyInfo, notifySuccess } from "@/lib/notifications"
 import type { GiftElfSupabaseClient } from "@/lib/supabase"
 
@@ -91,19 +76,6 @@ const categories: { value: GiftCategory; label: string }[] = [
   { value: "gift_card", label: "Gift cards" },
   { value: "nice_to_have", label: "Nice-to-have" },
 ]
-
-const features = tableFeatures({
-  rowSortingFeature,
-  sortedRowModel: createSortedRowModel(),
-  sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
-})
-const column = createColumnHelper<typeof features, Gift>()
-const columns = column.columns([
-  column.accessor("title", { header: "Item" }),
-  column.accessor("notes", { header: "Description" }),
-  column.accessor("category", { header: "Category" }),
-  column.accessor("price", { header: "Price" }),
-])
 
 function webUrl(value: string) {
   if (!value.trim()) return null
@@ -163,6 +135,14 @@ export function WishList({
   const [form, setForm] = useState<GiftForm>(blankGift)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
+  const [formStep, setFormStep] = useState<"link" | "details">("link")
+  const [previewData, setPreviewData] = useState<LinkPreview | null>(null)
+  const [previewStatus, setPreviewStatus] = useState<
+    "idle" | "found" | "unavailable"
+  >("idle")
+  const [sortOrder, setSortOrder] = useState<"newest" | "price" | "name">(
+    "newest"
+  )
   const [busy, setBusy] = useState(false)
   const [detailId, setDetailId] = useState<string | null>(null)
   const [purchaseGiftId, setPurchaseGiftId] = useState<string | null>(null)
@@ -187,11 +167,15 @@ export function WishList({
         value?.toLowerCase().includes(term)
       )
   )
-  const table = useTable({
-    features,
-    columns,
-    data: filtered,
-    getRowId: (row) => row.id,
+  const sortedFiltered = [...filtered].sort((a, b) => {
+    if (sortOrder === "name") return a.title.localeCompare(b.title)
+    if (sortOrder === "price") {
+      return (
+        (a.price ?? Number.POSITIVE_INFINITY) -
+        (b.price ?? Number.POSITIVE_INFINITY)
+      )
+    }
+    return Date.parse(b.created_at) - Date.parse(a.created_at)
   })
   const detailGift = gifts.find((gift) => gift.id === detailId)
   const selectedVisible = filtered.filter((gift) => selected.includes(gift.id))
@@ -233,9 +217,52 @@ export function WishList({
       if (openItems) {
         setEditingId(null)
         setForm(blankGift)
+        setFormStep("link")
+        setPreviewData(null)
+        setPreviewStatus("idle")
         setFormOpen(true)
       }
       notifySuccess("List created. Add your first item.")
+    } catch (error) {
+      report(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function openNewGift() {
+    setEditingId(null)
+    setForm(blankGift)
+    setFormStep("link")
+    setPreviewData(null)
+    setPreviewStatus("idle")
+    setFormOpen(true)
+  }
+
+  async function fetchProductDetails() {
+    const url = webUrl(form.url)
+    if (!url) {
+      notifyError("Enter a product link that starts with http:// or https://.")
+      return
+    }
+    setBusy(true)
+    try {
+      const preview = await fetchLinkPreview(client, url)
+      setPreviewData(preview)
+      setForm((current) => ({
+        ...current,
+        title: preview.title ?? current.title,
+        image: preview.image ?? current.image,
+        price:
+          preview.price === null ? current.price : preview.price.toString(),
+        notes: preview.description ?? current.notes,
+      }))
+      setPreviewStatus(
+        preview.title || preview.image || preview.price !== null
+          ? "found"
+          : "unavailable"
+      )
+      setFormStep("details")
     } catch (error) {
       report(error)
     } finally {
@@ -267,7 +294,9 @@ export function WishList({
     setBusy(true)
     try {
       const preview =
-        !editingId && url ? await fetchLinkPreview(client, url) : null
+        !editingId && url
+          ? (previewData ?? (await fetchLinkPreview(client, url)))
+          : null
       const title =
         form.title.trim() ||
         preview?.title ||
@@ -302,6 +331,8 @@ export function WishList({
       if (result.error) throw new Error(result.error.message)
       setForm(blankGift)
       setEditingId(null)
+      setPreviewData(null)
+      setPreviewStatus("idle")
       setFormOpen(false)
       await refresh()
       notifySuccess(editingId ? "Item updated." : "Added to your list.")
@@ -518,6 +549,9 @@ export function WishList({
 
   function edit(gift: Gift) {
     setEditingId(gift.id)
+    setFormStep("details")
+    setPreviewData(null)
+    setPreviewStatus("idle")
     setForm({
       title: gift.title,
       url: gift.url ?? "",
@@ -558,82 +592,104 @@ export function WishList({
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
+            <label className="relative block min-w-0 flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                aria-label="Search items"
+                className="h-12 rounded-full bg-white pr-4 pl-12 text-base sm:max-w-sm"
+                placeholder="Search items..."
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </label>
             {own && (
               <Button
-                onClick={() => {
-                  setEditingId(null)
-                  setForm(blankGift)
-                  setFormOpen(true)
-                }}
+                className="hidden h-12 rounded-full sm:inline-flex"
+                onClick={openNewGift}
                 type="button"
               >
                 <Plus aria-hidden="true" /> Add item
               </Button>
             )}
-            <Input
-              aria-label="Search items"
-              className="w-full rounded-lg sm:max-w-xs sm:flex-1"
-              placeholder="Search items..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
           </div>
-          {ownerLists.length > 1 ? (
-            <Tabs
-              className="overflow-x-auto"
-              onValueChange={(value) => {
-                setListId(String(value))
-                setSelected([])
-                setFormOpen(false)
-                setEditingId(null)
-              }}
-              value={selectedList.id}
+          {ownerLists.length > 1 && (
+            <div
+              aria-label="Wish lists"
+              className="no-scrollbar flex gap-2 overflow-x-auto"
+              role="group"
             >
-              <TabsList aria-label="Lists" className="h-auto flex-wrap">
-                {ownerLists.map((list) => (
-                  <TabsTrigger key={list.id} value={list.id}>
-                    {list.name}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-          ) : (
-            <Tabs
-              className="overflow-x-auto"
-              onValueChange={(value) => setCategoryFilter(String(value))}
-              value={categoryFilter}
-            >
-              <TabsList className="h-auto flex-wrap">
-                <TabsTrigger value="all">All</TabsTrigger>
-                {categories.map((category) => (
-                  <TabsTrigger key={category.value} value={category.value}>
-                    {category.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+              {ownerLists.map((list) => (
+                <button
+                  aria-pressed={selectedList.id === list.id}
+                  className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${selectedList.id === list.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+                  key={list.id}
+                  onClick={() => {
+                    setListId(list.id)
+                    setSelected([])
+                    setFormOpen(false)
+                    setEditingId(null)
+                  }}
+                  type="button"
+                >
+                  {list.name}
+                </button>
+              ))}
+            </div>
           )}
+          <div
+            aria-label="Filter by category"
+            className="no-scrollbar flex gap-2 overflow-x-auto"
+            role="group"
+          >
+            <button
+              aria-pressed={categoryFilter === "all"}
+              className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${categoryFilter === "all" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+              onClick={() => setCategoryFilter("all")}
+              type="button"
+            >
+              All
+            </button>
+            {categories.map((category) => (
+              <button
+                aria-pressed={categoryFilter === category.value}
+                className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${categoryFilter === category.value ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+                key={category.value}
+                onClick={() => setCategoryFilter(category.value)}
+                type="button"
+              >
+                {category.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+            <span>
+              {filtered.length} {filtered.length === 1 ? "item" : "items"}
+            </span>
+            <label className="flex items-center gap-2">
+              <span>Sort:</span>
+              <select
+                aria-label="Sort items"
+                className="max-w-36 rounded-lg border border-border bg-white px-2 py-1.5 font-medium text-foreground"
+                onChange={(event) =>
+                  setSortOrder(event.target.value as typeof sortOrder)
+                }
+                value={sortOrder}
+              >
+                <option value="newest">Newest</option>
+                <option value="price">Price</option>
+                <option value="name">Name</option>
+              </select>
+            </label>
+          </div>
           <details className="group rounded-xl bg-muted/60 px-3 py-2">
             <summary className="cursor-pointer text-sm font-semibold">
               Filters &amp; list options
             </summary>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {ownerLists.length > 1 && (
-                <select
-                  aria-label="Filter by category"
-                  className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
-                  onChange={(event) => setCategoryFilter(event.target.value)}
-                  value={categoryFilter}
-                >
-                  <option value="all">All categories</option>
-                  {categories.map((category) => (
-                    <option key={category.value} value={category.value}>
-                      {category.label}
-                    </option>
-                  ))}
-                </select>
-              )}
               <select
                 aria-label="Filter by price"
                 className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
@@ -648,6 +704,32 @@ export function WishList({
               </select>
               {own && (
                 <>
+                  <label className="flex min-h-10 items-center gap-2 rounded-lg border border-border bg-white px-3 text-sm">
+                    <input
+                      aria-label="Select all visible items"
+                      checked={
+                        filtered.length > 0 &&
+                        selectedVisible.length === filtered.length
+                      }
+                      onChange={(event) => {
+                        const checked = event.target.checked
+                        setSelected((current) =>
+                          checked
+                            ? [
+                                ...new Set([
+                                  ...current,
+                                  ...filtered.map((gift) => gift.id),
+                                ]),
+                              ]
+                            : current.filter(
+                                (id) => !filtered.some((gift) => gift.id === id)
+                              )
+                        )
+                      }}
+                      type="checkbox"
+                    />
+                    Select all
+                  </label>
                   <Button
                     disabled={busy || selectedItems.length === 0}
                     onClick={() => void deleteSelected()}
@@ -695,283 +777,324 @@ export function WishList({
           {own && (
             <Sheet open={formOpen} onOpenChange={setFormOpen}>
               <SheetContent
-                className="mx-auto max-h-[90dvh] w-full max-w-xl rounded-t-2xl"
+                className="mx-auto max-h-[92dvh] w-full max-w-2xl rounded-t-[2rem] border-0 sm:rounded-t-2xl"
                 side="bottom"
               >
-                <SheetHeader>
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mt-3 h-1.5 w-16 shrink-0 rounded-full bg-border"
+                />
+                <SheetHeader className="px-5 pt-4 sm:px-7">
                   <SheetTitle className="text-lg font-bold">
                     {editingId ? "Edit item" : "Add an item"}
                   </SheetTitle>
                   <SheetDescription>
-                    Paste a product link to auto-fill the details, or enter them
-                    yourself.
+                    {formStep === "link" && !editingId
+                      ? "Start with a link. We’ll fill in the name, photo, and price when available."
+                      : "Check the details and add this item to your list."}
                   </SheetDescription>
                 </SheetHeader>
                 <form
-                  className="grid gap-3 overflow-y-auto px-4 pb-4"
-                  onSubmit={(event) => void saveGift(event)}
+                  className="grid gap-4 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-7"
+                  onSubmit={(event) => {
+                    if (formStep === "link" && !editingId) {
+                      event.preventDefault()
+                      void fetchProductDetails()
+                    } else {
+                      void saveGift(event)
+                    }
+                  }}
                 >
-                  <Input
-                    aria-label="Product link"
-                    placeholder="Paste a product link (Amazon, eBay, any store)"
-                    type="url"
-                    value={form.url}
-                    onChange={(event) =>
-                      setForm({ ...form, url: event.target.value })
-                    }
-                  />
-                  <Input
-                    aria-label="Item name"
-                    maxLength={120}
-                    placeholder="Item name (required without a link)"
-                    value={form.title}
-                    onChange={(event) =>
-                      setForm({ ...form, title: event.target.value })
-                    }
-                  />
-                  <Input
-                    aria-label="Image link"
-                    placeholder="Image link (optional)"
-                    value={form.image}
-                    onChange={(event) =>
-                      setForm({ ...form, image: event.target.value })
-                    }
-                  />
-                  <Input
-                    aria-label="Price in dollars"
-                    min="0"
-                    placeholder="Price ($, optional)"
-                    step="0.01"
-                    type="number"
-                    value={form.price}
-                    onChange={(event) =>
-                      setForm({ ...form, price: event.target.value })
-                    }
-                  />
-                  <select
-                    aria-label="Category"
-                    className="h-10 rounded-lg border border-border bg-white px-3 text-sm"
-                    value={form.category}
-                    onChange={(event) =>
-                      setForm({
-                        ...form,
-                        category: event.target.value as GiftCategory,
-                      })
-                    }
-                  >
-                    {categories.map((category) => (
-                      <option key={category.value} value={category.value}>
-                        {category.label}
-                      </option>
-                    ))}
-                  </select>
-                  <Input
-                    aria-label="Description"
-                    placeholder="Description or note"
-                    value={form.notes}
-                    onChange={(event) =>
-                      setForm({ ...form, notes: event.target.value })
-                    }
-                  />
-                  <div className="flex gap-2">
-                    <Button disabled={busy} type="submit">
-                      {editingId ? "Save changes" : "Add to list"}
-                    </Button>
-                    <Button
-                      onClick={() => setFormOpen(false)}
-                      type="button"
-                      variant="outline"
-                    >
-                      Cancel
-                    </Button>
-                  </div>
+                  {formStep === "link" && !editingId ? (
+                    <>
+                      <Input
+                        aria-label="Product link"
+                        autoFocus
+                        className="h-14 rounded-2xl bg-white px-4 text-base"
+                        placeholder="Paste a product link"
+                        type="url"
+                        value={form.url}
+                        onChange={(event) => {
+                          setForm({ ...form, url: event.target.value })
+                          setPreviewData(null)
+                          setPreviewStatus("idle")
+                        }}
+                      />
+                      <Button
+                        className="h-14 w-full rounded-full text-base"
+                        disabled={busy || !form.url.trim()}
+                        onClick={() => void fetchProductDetails()}
+                        type="button"
+                      >
+                        {busy ? "Finding details…" : "Paste and fetch details"}
+                      </Button>
+                      <p className="text-center text-sm text-muted-foreground">
+                        or
+                      </p>
+                      <Button
+                        className="h-12 w-full rounded-full"
+                        onClick={() => setFormStep("details")}
+                        type="button"
+                        variant="outline"
+                      >
+                        Enter details myself
+                      </Button>
+                      <ol className="mt-2 grid gap-3 text-sm text-muted-foreground">
+                        <li className="flex items-center gap-3">
+                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted font-bold text-foreground">
+                            1
+                          </span>
+                          Paste a link from any store
+                        </li>
+                        <li className="flex items-center gap-3">
+                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted font-bold text-foreground">
+                            2
+                          </span>
+                          Check and adjust what we found
+                        </li>
+                        <li className="flex items-center gap-3">
+                          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted font-bold text-foreground">
+                            3
+                          </span>
+                          Add it to your list
+                        </li>
+                      </ol>
+                    </>
+                  ) : (
+                    <>
+                      {form.url && (
+                        <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-border bg-white px-4 py-3 text-sm">
+                          <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                            {form.url}
+                          </span>
+                          {previewStatus !== "idle" && (
+                            <span
+                              className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${previewStatus === "found" ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}`}
+                            >
+                              {previewStatus === "found"
+                                ? "Found"
+                                : "Add details"}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="grid gap-3 rounded-2xl border border-border bg-white p-3 sm:grid-cols-[7rem_1fr]">
+                        {form.image ? (
+                          <img
+                            alt=""
+                            className="size-24 rounded-xl bg-muted object-contain sm:size-28"
+                            src={form.image}
+                          />
+                        ) : (
+                          <span className="grid size-24 place-items-center rounded-xl bg-muted text-primary sm:size-28">
+                            <GiftIcon aria-hidden="true" className="size-8" />
+                          </span>
+                        )}
+                        <label className="grid gap-1 text-sm font-semibold text-muted-foreground">
+                          Name
+                          <Input
+                            aria-label="Item name"
+                            className="h-12 rounded-xl px-3 text-base text-foreground"
+                            maxLength={120}
+                            placeholder="Item name"
+                            required={!form.url.trim()}
+                            value={form.title}
+                            onChange={(event) =>
+                              setForm({ ...form, title: event.target.value })
+                            }
+                          />
+                        </label>
+                      </div>
+                      <label className="grid gap-1 text-sm font-semibold text-muted-foreground">
+                        Price ($)
+                        <Input
+                          aria-label="Price in dollars"
+                          className="h-12 rounded-xl bg-white px-3 text-base"
+                          min="0"
+                          placeholder="Optional"
+                          step="0.01"
+                          type="number"
+                          value={form.price}
+                          onChange={(event) =>
+                            setForm({ ...form, price: event.target.value })
+                          }
+                        />
+                      </label>
+                      <fieldset className="space-y-2">
+                        <legend className="text-sm font-semibold text-muted-foreground">
+                          Category
+                        </legend>
+                        <div className="flex flex-wrap gap-2">
+                          {categories.map((category) => (
+                            <button
+                              aria-pressed={form.category === category.value}
+                              className={`rounded-full px-4 py-2 text-sm font-semibold ${form.category === category.value ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+                              key={category.value}
+                              onClick={() =>
+                                setForm({
+                                  ...form,
+                                  category: category.value,
+                                })
+                              }
+                              type="button"
+                            >
+                              {category.label}
+                            </button>
+                          ))}
+                        </div>
+                      </fieldset>
+                      <label className="grid gap-1 text-sm font-semibold text-muted-foreground">
+                        Note
+                        <Input
+                          aria-label="Description"
+                          className="h-12 rounded-xl bg-white px-3 text-base"
+                          placeholder="Size, color, anything helpful"
+                          value={form.notes}
+                          onChange={(event) =>
+                            setForm({ ...form, notes: event.target.value })
+                          }
+                        />
+                      </label>
+                      <label className="grid gap-1 text-sm font-semibold text-muted-foreground">
+                        Image link
+                        <Input
+                          aria-label="Image link"
+                          className="h-11 rounded-xl bg-white px-3"
+                          placeholder="Optional image URL"
+                          value={form.image}
+                          onChange={(event) =>
+                            setForm({ ...form, image: event.target.value })
+                          }
+                        />
+                      </label>
+                      <div className="flex gap-2 pt-1">
+                        <Button
+                          className="h-12 flex-1 rounded-full"
+                          disabled={busy}
+                          type="submit"
+                        >
+                          {editingId ? "Save changes" : "Add to list"}
+                        </Button>
+                        <Button
+                          className="h-12 rounded-full px-5"
+                          onClick={() => setFormOpen(false)}
+                          type="button"
+                          variant="outline"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </>
+                  )}
                 </form>
               </SheetContent>
             </Sheet>
           )}
-          <div className="rounded-xl border border-border">
-            <Table>
-              <TableHeader>
-                <TableRow>
+          <div className="space-y-3">
+            {sortedFiltered.map((gift) => {
+              const claim = claims.find((item) => item.gift_id === gift.id)
+              const teamUp = teamUps.find((item) => item.gift_id === gift.id)
+              const categoryLabel =
+                categories.find((category) => category.value === gift.category)
+                  ?.label ?? "Want"
+              return (
+                <article
+                  className="flex min-w-0 items-center gap-3 rounded-2xl border border-border bg-white p-3 shadow-sm sm:gap-4 sm:p-4"
+                  key={gift.id}
+                >
                   {own && (
-                    <TableHead>
-                      <input
-                        aria-label="Select all visible items"
-                        type="checkbox"
-                        checked={
-                          filtered.length > 0 &&
-                          selectedVisible.length === filtered.length
-                        }
-                        onChange={(event) => {
-                          const checked = event.target.checked
-                          setSelected((current) =>
-                            checked
-                              ? [
-                                  ...new Set([
-                                    ...current,
-                                    ...filtered.map((gift) => gift.id),
-                                  ]),
-                                ]
-                              : current.filter(
-                                  (id) =>
-                                    !filtered.some((gift) => gift.id === id)
-                                )
-                          )
-                        }}
-                      />
-                    </TableHead>
-                  )}
-                  {table.getHeaderGroups().flatMap((group) =>
-                    group.headers.map((header) => (
-                      <TableHead
-                        className={
-                          header.id === "title" || header.id === "price"
-                            ? undefined
-                            : "hidden sm:table-cell"
-                        }
-                        key={header.id}
-                      >
-                        <button
-                          className="font-semibold"
-                          onClick={header.column.getToggleSortingHandler()}
-                          type="button"
-                        >
-                          <table.FlexRender header={header} />{" "}
-                          {header.column.getIsSorted() === "asc"
-                            ? "↑"
-                            : header.column.getIsSorted() === "desc"
-                              ? "↓"
-                              : ""}
-                        </button>
-                      </TableHead>
-                    ))
-                  )}
-                  <TableHead>{own ? "Actions" : "Status"}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {table.getRowModel().rows.map((row) => {
-                  const gift = row.original
-                  const claim = claims.find((item) => item.gift_id === gift.id)
-                  const teamUp = teamUps.find(
-                    (item) => item.gift_id === gift.id
-                  )
-                  return (
-                    <TableRow
-                      className="cursor-pointer"
-                      key={row.id}
-                      onClick={(event) => {
-                        if (
-                          (event.target as HTMLElement).closest(
-                            "a,button,input"
-                          )
+                    <input
+                      aria-label={`Select ${gift.title}`}
+                      checked={selected.includes(gift.id)}
+                      className="size-5 shrink-0 accent-primary"
+                      onChange={(event) =>
+                        setSelected(
+                          event.target.checked
+                            ? [...selected, gift.id]
+                            : selected.filter((id) => id !== gift.id)
                         )
-                          return
-                        setDetailId(gift.id)
-                      }}
-                    >
-                      {own && (
-                        <TableCell>
-                          <input
-                            aria-label={`Select ${gift.title}`}
-                            type="checkbox"
-                            checked={selected.includes(gift.id)}
-                            onChange={(event) =>
-                              setSelected(
-                                event.target.checked
-                                  ? [...selected, gift.id]
-                                  : selected.filter((id) => id !== gift.id)
-                              )
-                            }
-                          />
-                        </TableCell>
+                      }
+                      type="checkbox"
+                    />
+                  )}
+                  <button
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left sm:gap-4"
+                    onClick={() => setDetailId(gift.id)}
+                    type="button"
+                  >
+                    {gift.image_url ? (
+                      <img
+                        alt=""
+                        className="size-16 shrink-0 rounded-2xl bg-muted object-cover sm:size-20"
+                        loading="lazy"
+                        src={gift.image_url}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="grid size-16 shrink-0 place-items-center rounded-2xl bg-muted text-primary sm:size-20"
+                      >
+                        <GiftIcon className="size-7 sm:size-8" />
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 block font-semibold text-foreground sm:text-base">
+                        {gift.title}
+                      </span>
+                      <span className="mt-1 flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                          {categoryLabel}
+                        </span>
+                        <span className="text-sm font-semibold text-foreground">
+                          {gift.price === null
+                            ? "No price"
+                            : `$${Number(gift.price).toFixed(2)}`}
+                        </span>
+                      </span>
+                      {!own && (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          {claim || teamUp ? "Taken care of" : "Available"}
+                        </span>
                       )}
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          {gift.image_url ? (
-                            <img
-                              alt=""
-                              className="size-12 rounded-md object-cover"
-                              src={gift.image_url}
-                            />
-                          ) : (
-                            <span
-                              aria-hidden="true"
-                              className="grid size-12 shrink-0 place-items-center rounded-md bg-accent-red/10 text-accent-red"
-                            >
-                              <GiftIcon className="size-6" />
-                            </span>
-                          )}
-                          <div className="max-w-48 font-semibold whitespace-normal">
-                            {gift.title}
-                            <span className="block text-xs font-normal text-muted-foreground sm:hidden">
-                              {
-                                categories.find(
-                                  (category) => category.value === gift.category
-                                )?.label
-                              }
-                            </span>
-                            {gift.url && (
-                              <a
-                                aria-label={`View ${gift.title}`}
-                                className="ml-1 inline-block text-accent-red"
-                                href={gift.url}
-                                rel="noreferrer"
-                                target="_blank"
-                              >
-                                <ExternalLink className="size-3" />
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden max-w-56 whitespace-normal sm:table-cell">
-                        {gift.notes || "—"}
-                      </TableCell>
-                      <TableCell className="hidden sm:table-cell">
-                        {
-                          categories.find(
-                            (category) => category.value === gift.category
-                          )?.label
-                        }
-                      </TableCell>
-                      <TableCell>
-                        {gift.price === null
-                          ? "—"
-                          : `$${Number(gift.price).toFixed(2)}`}
-                      </TableCell>
-                      <TableCell>
-                        {own ? (
-                          <Button
-                            onClick={() => edit(gift)}
-                            size="sm"
-                            type="button"
-                            variant="outline"
-                          >
-                            Edit
-                          </Button>
-                        ) : claim || teamUp ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs font-semibold">
-                            <Check aria-hidden="true" className="size-3" />
-                            Taken care of
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            Available
-                          </span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+                    </span>
+                  </button>
+                  {own ? (
+                    <Button
+                      aria-label={`Edit ${gift.title}`}
+                      className="size-11 shrink-0 rounded-full"
+                      onClick={() => edit(gift)}
+                      size="icon"
+                      type="button"
+                      variant="outline"
+                    >
+                      <Edit2 aria-hidden="true" className="size-5" />
+                    </Button>
+                  ) : claim || teamUp ? (
+                    <span
+                      aria-label="Taken care of"
+                      className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-primary"
+                    >
+                      <Check aria-hidden="true" className="size-5" />
+                    </span>
+                  ) : null}
+                </article>
+              )
+            })}
             {filtered.length === 0 && (
-              <p className="p-5 text-sm text-muted-foreground">
+              <p className="rounded-2xl border border-border bg-white p-5 text-sm text-muted-foreground">
                 No items found in this list.
               </p>
             )}
           </div>
+          {own && (
+            <Button
+              className="fixed right-20 bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-30 h-14 rounded-full text-base shadow-lg sm:hidden"
+              onClick={openNewGift}
+              type="button"
+            >
+              <Plus aria-hidden="true" /> Add item
+            </Button>
+          )}
           <Sheet
             open={detailGift !== undefined}
             onOpenChange={(open) => {
