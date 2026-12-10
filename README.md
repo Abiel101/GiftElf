@@ -5,9 +5,10 @@ Gift Elf is a family Christmas wish-list app built with React, TypeScript, Vite,
 ## Supabase setup
 
 1. Create a Supabase project.
-2. In the Supabase SQL Editor, run the files in [`supabase/migrations`](./supabase/migrations) in filename order. For an existing project, run all migrations that have not yet been applied, through `20261128110000_purchase_confirmation.sql`, before using the updated app.
+2. In the Supabase SQL Editor, run the files in [`supabase/migrations`](./supabase/migrations) in filename order. For an existing project, run all migrations that have not yet been applied, including `20261210000000_gift_amazon_images.sql`, before using the updated app.
 3. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from the project's API settings. `VITE_SUPABASE_ANON_KEY` is also supported for older projects. These are browser-safe project values; never put a `service_role` key in the app.
 4. Enable email/password authentication in Supabase. If email confirmation is on, new users need to confirm before signing in.
+5. Deploy the Supabase Edge Functions used by the app: `supabase functions deploy link-preview`, `supabase functions deploy amazon-link`, and `supabase functions deploy store-gift-image`. Keep Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY` secret out of the frontend.
 
 The migration creates yearly families, family membership and pending invite records, shared profiles, private birth years, wish-list gifts, secret claims, and team-ups. Birth years are private and age sharing is opt-in; shared ages are generalized (ages 21–24 appear as “Older than 20, younger than 25,” and other ages are shown by decade). It enables row-level security on every table. Gift owners cannot read claims or team-up records for their own gifts; claims and team-ups are made through server-side database functions. Family invite codes expire at the end of their family year. Supabase Realtime updates family membership, wish lists, claims, and team-ups while respecting the same owner-privacy policies.
 
@@ -72,6 +73,10 @@ profile to return to the ornament icon.
 
 Lists belong to a person within one family. Start the selected family's yearly
 list without naming it, then add items; additional named lists are also available.
+On compatible Android browsers, installing Gift Elf as a PWA enables receiving
+shared links and text from the device share sheet. Paste shared text in the
+product-link field on other platforms; native iOS share-sheet support would
+require an iOS Share Extension target and app-to-extension data handoff.
 Other family members can see lists and claim gifts without revealing claims to
 the owner. The claimant can confirm an individual purchase with an HTTPS proof
 link; completed team-ups also count as purchased. These are self-confirmations,

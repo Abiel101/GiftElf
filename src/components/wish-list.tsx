@@ -37,7 +37,19 @@ import {
 } from "@/components/ui/sheet"
 import { gifts as originalWishList } from "@/data/gifts"
 import type { Database, GiftType, ProductCategory } from "@/lib/database.types"
-import { fetchLinkPreview } from "@/lib/link-preview"
+import { storeGiftImage } from "@/lib/gift-image"
+import {
+  PENDING_GIFT_SHARE_KEY,
+  isAmazonUrl,
+  normalizeAmazonImageUrl,
+  canonicalizeAmazonUrl,
+  isAmazonShortUrl,
+  parseShareTarget,
+  parseSharedProductText,
+} from "@/lib/product-links"
+import type { ParsedProductText } from "@/lib/product-links"
+import { isBlockedHostname, secureImageUrl } from "@/lib/image-validation"
+import { fetchLinkPreview, resolveAmazonShortLink } from "@/lib/link-preview"
 import type { LinkPreview } from "@/lib/link-preview"
 import { notifyError, notifyInfo, notifySuccess } from "@/lib/notifications"
 import type { GiftElfSupabaseClient } from "@/lib/supabase"
@@ -273,16 +285,44 @@ function webUrl(value: string) {
   }
 }
 
+function readPendingGiftShare(): ParsedProductText | null {
+  if (typeof window === "undefined") return null
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_GIFT_SHARE_KEY)
+    if (raw) {
+      const share = JSON.parse(raw) as {
+        title?: unknown
+        url?: unknown
+      }
+      if (typeof share.url === "string") {
+        const url = webUrl(share.url)
+        if (url) {
+          return {
+            url,
+            title:
+              typeof share.title === "string" ? share.title.slice(0, 120) : "",
+          }
+        }
+      }
+    }
+  } catch (error) {
+    console.error("Could not read the pending shared gift link.", error)
+  }
+
+  const params = new URLSearchParams(window.location.search)
+  if (params.get("share") !== "gift") return null
+  return parseShareTarget({
+    title: params.get("title") ?? "",
+    text: params.get("text") ?? "",
+    url: params.get("url") ?? "",
+  })
+}
+
 function storeFromUrl(value: string) {
   const url = webUrl(value)
   if (!url) return ""
   const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "")
-  if (
-    host === "amzn.to" ||
-    host === "amzn.eu" ||
-    /(^|\.)amazon\.(com|ca|co\.uk|de|fr|es|it|co\.jp|com\.au)$/.test(host)
-  )
-    return "Amazon"
+  if (isAmazonUrl(url)) return "Amazon"
 
   const stores: [string, string][] = [
     ["walmart.com", "Walmart"],
@@ -382,6 +422,9 @@ export function WishList({
   const [availableOnly, setAvailableOnly] = useState(!own)
   const [topPicksOnly, setTopPicksOnly] = useState(false)
   const [claimedByMeOnly, setClaimedByMeOnly] = useState(false)
+  const [incomingShare] = useState<ParsedProductText | null>(() =>
+    canEditList ? readPendingGiftShare() : null
+  )
   const [aboutYouProfileState, setAboutYouProfileState] =
     useState<AboutYouProfile | null>(null)
   const [aboutYouDraftState, setAboutYouDraftState] = useState<{
@@ -410,14 +453,26 @@ export function WishList({
   const [selected, setSelected] = useState<string[]>([])
   const [selectionMode, setSelectionMode] = useState(false)
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid")
-  const [form, setForm] = useState<GiftForm>(blankGift)
+  const [form, setForm] = useState<GiftForm>(() =>
+    incomingShare
+      ? {
+          ...blankGift,
+          title: incomingShare.title,
+          url: incomingShare.url,
+          store: storeFromUrl(incomingShare.url),
+        }
+      : blankGift
+  )
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [formOpen, setFormOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(Boolean(incomingShare))
   const [formStep, setFormStep] = useState<"link" | "details">("link")
   const [previewData, setPreviewData] = useState<LinkPreview | null>(null)
   const [previewStatus, setPreviewStatus] = useState<
     "idle" | "found" | "unavailable"
   >("idle")
+  const [failedImagePreview, setFailedImagePreview] = useState<string | null>(
+    null
+  )
   const [sortOrder, setSortOrder] = useState<"newest" | "price" | "name">(
     "newest"
   )
@@ -448,6 +503,28 @@ export function WishList({
     onNewList: () => sidebarActionHandlersRef.current.onNewList(),
     onStartNextYear: () => sidebarActionHandlersRef.current.onStartNextYear(),
   })
+
+  useEffect(() => {
+    if (!incomingShare) return
+    try {
+      window.sessionStorage.removeItem(PENDING_GIFT_SHARE_KEY)
+    } catch (error) {
+      console.error("Could not clear the pending shared gift link.", error)
+    }
+
+    const params = new URLSearchParams(window.location.search)
+    if (params.get("share") === "gift") {
+      for (const key of ["share", "title", "text", "url"]) {
+        params.delete(key)
+      }
+      const query = params.toString()
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+      )
+    }
+  }, [incomingShare])
 
   useEffect(() => {
     let active = true
@@ -1111,24 +1188,48 @@ export function WishList({
     setFormStep("link")
     setPreviewData(null)
     setPreviewStatus("idle")
+    setFailedImagePreview(null)
     setFormOpen(true)
   }
 
   async function fetchProductDetails() {
-    const url = webUrl(form.url)
-    if (!url) {
+    const sharedText = parseSharedProductText(form.url)
+    const productUrl = webUrl(sharedText?.url ?? form.url)
+    if (!productUrl) {
       notifyError("Enter a product link that starts with http:// or https://.")
       return
     }
+    let url: string = productUrl
     setBusy(true)
     try {
+      if (isAmazonShortUrl(url)) {
+        url = await resolveAmazonShortLink(client, url)
+      }
+      if (isAmazonUrl(url)) {
+        const amazonLink = canonicalizeAmazonUrl(url)
+        url = amazonLink?.canonicalUrl ?? url
+        setForm((current) => ({
+          ...current,
+          url,
+          title: current.title.trim() || sharedText?.title || "",
+          store: "Amazon",
+        }))
+        setPreviewData(null)
+        setPreviewStatus("unavailable")
+        setFormStep("details")
+        notifyInfo(
+          "Paste the image link and add a price if you’d like to finish adding this gift."
+        )
+        return
+      }
+
       const preview = await fetchLinkPreview(client, url)
       setPreviewData(preview)
       setForm((current) => ({
         ...current,
-        title: preview.title ?? current.title,
+        url,
+        title: current.title.trim() || sharedText?.title || preview.title || "",
         store: current.store || storeFromUrl(url),
-        image: preview.image ?? current.image,
         price:
           preview.price === null ? current.price : preview.price.toString(),
         notes: preview.description ?? current.notes,
@@ -1162,14 +1263,13 @@ export function WishList({
   async function saveGift(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!selectedList) return
-    const url = webUrl(form.url)
-    const image = webUrl(form.image)
-    if (
-      (form.url.trim() && !url) ||
-      (form.image.trim() &&
-        !image &&
-        !/^\/img\/[A-Za-z0-9_.-]+$/.test(form.image))
-    ) {
+    let url = webUrl(parseSharedProductText(form.url)?.url ?? form.url)
+    const imageInput = form.image.trim()
+    const localImage = /^\/img\/[A-Za-z0-9_.-]+$/.test(imageInput)
+      ? imageInput
+      : null
+    const image = localImage ?? secureImageUrl(imageInput)
+    if ((form.url.trim() && !url) || (form.image.trim() && !image)) {
       notifyError(
         "Product and image links must start with http:// or https://."
       )
@@ -1194,9 +1294,35 @@ export function WishList({
     }
     setBusy(true)
     try {
+      if (url && isAmazonShortUrl(url)) {
+        url = await resolveAmazonShortLink(client, url)
+      }
+      const amazonLink = url ? canonicalizeAmazonUrl(url) : null
+      if (amazonLink?.canonicalUrl) url = amazonLink.canonicalUrl
+
       const preview = previewData
+      const imageSource =
+        image ?? (preview?.image ? secureImageUrl(preview.image) : null)
+      let savedImageUrl = localImage
+      let originalImageUrl: string | null = null
+      if (imageSource && !localImage) {
+        const storedImage = await storeGiftImage(
+          client,
+          normalizeAmazonImageUrl(imageSource),
+          imageSource
+        )
+        if (storedImage.error || !storedImage.imageUrl) {
+          notifyError(storedImage.error ?? "The image could not be saved.")
+          return
+        }
+        savedImageUrl = storedImage.imageUrl
+        originalImageUrl = storedImage.originalImageUrl
+        if (storedImage.warning) notifyInfo(storedImage.warning)
+      }
+
       const title =
         form.title.trim() ||
+        parseSharedProductText(form.url)?.title ||
         preview?.title ||
         (url ? new URL(url).hostname : "")
       if (!title) throw new Error("Add an item name or product link.")
@@ -1217,11 +1343,9 @@ export function WishList({
       const values = {
         title,
         url,
-        image_url:
-          image ||
-          (form.image.startsWith("/img/") ? form.image : null) ||
-          preview?.image ||
-          null,
+        asin: amazonLink?.asin ?? null,
+        image_url: savedImageUrl,
+        original_image_url: originalImageUrl,
         store,
         price: price ?? preview?.price ?? null,
         gift_type: form.category,
@@ -1987,11 +2111,12 @@ export function WishList({
     setFormStep("details")
     setPreviewData(null)
     setPreviewStatus("idle")
+    setFailedImagePreview(null)
     setForm({
       title: gift.title,
       url: gift.url ?? "",
       store: gift.store ?? storeFromUrl(gift.url ?? ""),
-      image: gift.image_url ?? "",
+      image: gift.original_image_url ?? gift.image_url ?? "",
       price: gift.price?.toString() ?? "",
       category: gift.gift_type,
       topicCategory: gift.custom_category_id
@@ -2003,6 +2128,17 @@ export function WishList({
     })
     setFormOpen(true)
   }
+
+  const imagePreviewCandidate =
+    secureImageUrl(form.image.trim()) ??
+    (/^\/img\/[A-Za-z0-9_.-]+$/.test(form.image) ? form.image : null) ??
+    (previewData?.image ? secureImageUrl(previewData.image) : null)
+  const imagePreviewUrl =
+    imagePreviewCandidate &&
+    (imagePreviewCandidate.startsWith("/img/") ||
+      !isBlockedHostname(new URL(imagePreviewCandidate).hostname))
+      ? imagePreviewCandidate
+      : null
 
   if (loading) {
     return (
@@ -3192,8 +3328,10 @@ export function WishList({
                       </SheetTitle>
                       <SheetDescription className="max-w-md text-sm">
                         {formStep === "link" && !editingId
-                          ? "Paste a product link and we’ll look for its name, photo, and price."
-                          : "Review the details. You can change anything before saving."}
+                          ? "Paste a product link or shared text and we’ll look for its details."
+                          : isAmazonUrl(form.url)
+                            ? "Paste the image link and price to finish adding this gift. Price is optional."
+                            : "Review the details. You can change anything before saving."}
                       </SheetDescription>
                     </SheetHeader>
                     <form
@@ -3212,17 +3350,26 @@ export function WishList({
                           <Input
                             aria-label="Product link"
                             className="h-14 rounded-2xl bg-white px-4 text-base"
+                            maxLength={4096}
                             placeholder="Paste a link from any store"
-                            type="url"
+                            inputMode="url"
+                            type="text"
                             value={form.url}
                             onChange={(event) => {
-                              setForm({
-                                ...form,
-                                url: event.target.value,
-                                store: storeFromUrl(event.target.value),
-                              })
+                              const entered = event.target.value
+                              const shared = parseSharedProductText(entered)
+                              const url = shared?.url ?? entered
+                              setForm((current) => ({
+                                ...current,
+                                url,
+                                store: storeFromUrl(url),
+                                ...(shared?.title
+                                  ? { title: shared.title }
+                                  : {}),
+                              }))
                               setPreviewData(null)
                               setPreviewStatus("idle")
+                              setFailedImagePreview(null)
                             }}
                           />
                           <Button
@@ -3316,11 +3463,15 @@ export function WishList({
                             </div>
                           ) : null}
                           <div className="grid gap-3 rounded-2xl border border-border bg-white p-3 sm:grid-cols-[7rem_1fr]">
-                            {form.image ? (
+                            {imagePreviewUrl &&
+                            failedImagePreview !== imagePreviewUrl ? (
                               <img
                                 alt=""
                                 className="size-24 rounded-xl bg-muted object-contain sm:size-28"
-                                src={form.image}
+                                src={imagePreviewUrl}
+                                onError={() =>
+                                  setFailedImagePreview(imagePreviewUrl)
+                                }
                               />
                             ) : (
                               <span className="grid size-24 place-items-center rounded-xl bg-muted text-primary sm:size-28">
@@ -3510,12 +3661,22 @@ export function WishList({
                             <Input
                               aria-label="Image link"
                               className="h-11 rounded-xl bg-white px-3"
+                              maxLength={2048}
                               placeholder="Optional image URL"
+                              type="url"
                               value={form.image}
-                              onChange={(event) =>
+                              onChange={(event) => {
                                 setForm({ ...form, image: event.target.value })
-                              }
+                                setFailedImagePreview(null)
+                              }}
                             />
+                            {imagePreviewUrl &&
+                              failedImagePreview === imagePreviewUrl && (
+                                <span className="text-xs font-normal text-destructive">
+                                  This image link could not be loaded. Check the
+                                  URL and try another image.
+                                </span>
+                              )}
                           </label>
                           <div className="sticky bottom-0 flex gap-2 border-t border-border bg-background/95 pt-3 pb-1 backdrop-blur">
                             <Button

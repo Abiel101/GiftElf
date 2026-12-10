@@ -1,4 +1,5 @@
 import type { GiftElfSupabaseClient } from "@/lib/supabase"
+import { isAmazonUrl } from "@/lib/product-links"
 
 export type LinkPreview = {
   title: string | null
@@ -33,6 +34,7 @@ export async function fetchLinkPreview(
   client: GiftElfSupabaseClient,
   url: string
 ): Promise<LinkPreview> {
+  if (isAmazonUrl(url)) return emptyPreview
   try {
     const { data, error } = await client.functions.invoke("link-preview", {
       body: { url },
@@ -67,4 +69,19 @@ export async function fetchLinkPreview(
   } catch {
     return emptyPreview
   }
+}
+
+export async function resolveAmazonShortLink(
+  client: GiftElfSupabaseClient,
+  url: string
+) {
+  const { data, error } = await client.functions.invoke("amazon-link", {
+    body: { url },
+  })
+  if (error) throw new Error(error.message)
+  const resolvedUrl = (data as { url?: unknown } | null)?.url
+  if (typeof resolvedUrl !== "string") {
+    throw new Error("Could not resolve this Amazon short link.")
+  }
+  return resolvedUrl
 }

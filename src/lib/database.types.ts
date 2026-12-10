@@ -323,12 +323,14 @@ export type Database = {
           owner_id: string
           title: string
           url: string | null
+          asin: string | null
           store: string | null
           price: number | null
           gift_type: GiftType
           category: ProductCategory
           custom_category_id: string | null
           image_url: string | null
+          original_image_url: string | null
           notes: string | null
           priority: "top_pick" | "normal"
           tags: string[]
@@ -342,12 +344,14 @@ export type Database = {
           owner_id: string
           title: string
           url?: string | null
+          asin?: string | null
           store?: string | null
           price?: number | null
           gift_type?: GiftType
           category?: ProductCategory
           custom_category_id?: string | null
           image_url?: string | null
+          original_image_url?: string | null
           notes?: string | null
           priority?: "top_pick" | "normal"
           tags?: string[]

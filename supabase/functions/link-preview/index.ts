@@ -1,3 +1,5 @@
+import { isAmazonUrl } from "../../../src/lib/product-links.ts"
+
 // Fetches a product page server-side and returns its title, image,
 // description and price from Open Graph / Twitter / JSON-LD / meta tags.
 const corsHeaders = {
@@ -145,6 +147,7 @@ Deno.serve(async (request) => {
     ) {
       return json(empty)
     }
+    if (isAmazonUrl(target.toString())) return json(empty)
     const response = await fetch(target, {
       redirect: "follow",
       signal: AbortSignal.timeout(8000),
