@@ -1218,7 +1218,7 @@ export function WishList({
         setPreviewStatus("unavailable")
         setFormStep("details")
         notifyInfo(
-          "Paste the image link and add a price if you’d like to finish adding this gift."
+          "Amazon product details aren’t fetched automatically. Add a name; paste an image link and price if you’d like."
         )
         return
       }
@@ -1324,8 +1324,8 @@ export function WishList({
         form.title.trim() ||
         parseSharedProductText(form.url)?.title ||
         preview?.title ||
-        (url ? new URL(url).hostname : "")
-      if (!title) throw new Error("Add an item name or product link.")
+        (url && !amazonLink ? new URL(url).hostname : "")
+      if (!title) throw new Error("Add an item name.")
       const store = form.store.trim() || (url ? storeFromUrl(url) : null)
       const selectedProductCategory = productCategories.find(
         (category) => category.value === form.topicCategory
@@ -3330,7 +3330,7 @@ export function WishList({
                         {formStep === "link" && !editingId
                           ? "Paste a product link or shared text and we’ll look for its details."
                           : isAmazonUrl(form.url)
-                            ? "Paste the image link and price to finish adding this gift. Price is optional."
+                            ? "Amazon details aren’t fetched automatically. Add a name; image link and price are optional."
                             : "Review the details. You can change anything before saving."}
                       </SheetDescription>
                     </SheetHeader>
@@ -3488,7 +3488,9 @@ export function WishList({
                                 className="h-12 rounded-xl bg-background px-3 text-base text-foreground"
                                 maxLength={120}
                                 placeholder="What are you wishing for?"
-                                required={!form.url.trim()}
+                                required={
+                                  !form.url.trim() || isAmazonUrl(form.url)
+                                }
                                 value={form.title}
                                 onChange={(event) =>
                                   setForm({
