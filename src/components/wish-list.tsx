@@ -1,21 +1,32 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import {
   ArrowDownUp,
+  BookOpen,
   Check,
   ChevronDown,
+  Coffee,
+  CreditCard,
   Download,
+  Dumbbell,
   Edit2,
   ExternalLink,
+  Gamepad2,
   SlidersHorizontal,
   Gift as GiftIcon,
+  House,
+  Laptop,
   LayoutGrid,
   List as ListIcon,
   Plus,
   RefreshCw,
   Search,
+  Shirt,
+  Sparkles,
   Star,
+  Ticket,
   Trash2,
   Upload,
+  type LucideIcon,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -189,6 +200,41 @@ const productCategories: { value: ProductCategory; label: string }[] = [
   { value: "gift_cards", label: "Gift Cards" },
   { value: "other", label: "Other" },
 ]
+
+const productCategoryIcons: Record<ProductCategory, LucideIcon> = {
+  technology: Laptop,
+  books: BookOpen,
+  toys_games: Gamepad2,
+  clothing: Shirt,
+  home: House,
+  beauty: Sparkles,
+  sports_outdoors: Dumbbell,
+  food_drink: Coffee,
+  experiences: Ticket,
+  gift_cards: CreditCard,
+  other: GiftIcon,
+}
+
+const screenshotImageTypes = [
+  { mimeType: "image/png", extension: "png" },
+  { mimeType: "image/jpeg", extension: "jpg" },
+  { mimeType: "image/webp", extension: "webp" },
+  { mimeType: "image/gif", extension: "gif" },
+] as const
+const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024
+
+function ProductCategoryIcon({
+  category,
+  className,
+}: {
+  category: string
+  className: string
+}) {
+  const iconCategory =
+    productCategories.find((item) => item.value === category)?.value ?? "other"
+  const Icon = productCategoryIcons[iconCategory]
+  return <Icon aria-hidden="true" className={className} />
+}
 
 const productCategoryPatterns: [ProductCategory, RegExp][] = [
   ["gift_cards", /\bgift\s*cards?\b/i],
@@ -473,6 +519,14 @@ export function WishList({
   const [failedImagePreview, setFailedImagePreview] = useState<string | null>(
     null
   )
+  const [failedGiftImages, setFailedGiftImages] = useState<Set<string>>(
+    () => new Set()
+  )
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [imageFilePreviewUrl, setImageFilePreviewUrl] = useState<string | null>(
+    null
+  )
+  const imageFilePreviewUrlRef = useRef<string | null>(null)
   const [sortOrder, setSortOrder] = useState<"newest" | "price" | "name">(
     "newest"
   )
@@ -503,6 +557,15 @@ export function WishList({
     onNewList: () => sidebarActionHandlersRef.current.onNewList(),
     onStartNextYear: () => sidebarActionHandlersRef.current.onStartNextYear(),
   })
+
+  useEffect(() => {
+    return () => {
+      if (imageFilePreviewUrlRef.current) {
+        URL.revokeObjectURL(imageFilePreviewUrlRef.current)
+        imageFilePreviewUrlRef.current = null
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (!incomingShare) return
@@ -941,6 +1004,7 @@ export function WishList({
       if (openItems) {
         setEditingId(null)
         setForm(blankGift)
+        setScreenshotFile(null)
         setFormStep("link")
         setPreviewData(null)
         setPreviewStatus("idle")
@@ -1185,11 +1249,22 @@ export function WishList({
   function openNewGift(topicCategory = "") {
     setEditingId(null)
     setForm({ ...blankGift, topicCategory })
+    setScreenshotFile(null)
     setFormStep("link")
     setPreviewData(null)
     setPreviewStatus("idle")
     setFailedImagePreview(null)
     setFormOpen(true)
+  }
+
+  function setScreenshotFile(file: File | null) {
+    if (imageFilePreviewUrlRef.current) {
+      URL.revokeObjectURL(imageFilePreviewUrlRef.current)
+    }
+    const previewUrl = file ? URL.createObjectURL(file) : null
+    imageFilePreviewUrlRef.current = previewUrl
+    setImageFile(file)
+    setImageFilePreviewUrl(previewUrl)
   }
 
   async function fetchProductDetails() {
@@ -1353,7 +1428,22 @@ export function WishList({
       ? imageInput
       : null
     const image = localImage ?? secureImageUrl(imageInput)
-    if ((form.url.trim() && !url) || (form.image.trim() && !image)) {
+    const screenshotType = imageFile
+      ? screenshotImageTypes.find((type) => type.mimeType === imageFile.type)
+      : null
+    if (
+      imageFile &&
+      (!screenshotType ||
+        imageFile.size === 0 ||
+        imageFile.size >= MAX_SCREENSHOT_BYTES)
+    ) {
+      notifyError("Choose a PNG, JPG, WEBP, or GIF screenshot under 10 MB.")
+      return
+    }
+    if (
+      (form.url.trim() && !url) ||
+      (!imageFile && form.image.trim() && !image)
+    ) {
       notifyError(
         "Product and image links must start with http:// or https://."
       )
@@ -1385,11 +1475,23 @@ export function WishList({
       if (amazonLink?.canonicalUrl) url = amazonLink.canonicalUrl
 
       const preview = previewData
-      const imageSource =
-        image ?? (preview?.image ? secureImageUrl(preview.image) : null)
+      const imageSource = imageFile
+        ? null
+        : (image ?? (preview?.image ? secureImageUrl(preview.image) : null))
       let savedImageUrl = localImage
       let originalImageUrl: string | null = null
-      if (imageSource && !localImage) {
+      if (imageFile && screenshotType) {
+        const path = `${userId}/${crypto.randomUUID()}.${screenshotType.extension}`
+        const { error: uploadError } = await client.storage
+          .from("gift-images")
+          .upload(path, imageFile, {
+            contentType: screenshotType.mimeType,
+            upsert: false,
+          })
+        if (uploadError) throw new Error(uploadError.message)
+        savedImageUrl = client.storage.from("gift-images").getPublicUrl(path)
+          .data.publicUrl
+      } else if (imageSource && !localImage) {
         const storedImage = await storeGiftImage(
           client,
           normalizeAmazonImageUrl(imageSource),
@@ -1457,7 +1559,15 @@ export function WishList({
           })
       if (result.error) throw new Error(result.error.message)
       setForm(blankGift)
+      setScreenshotFile(null)
       setEditingId(null)
+      if (editingId) {
+        setFailedGiftImages((current) => {
+          const next = new Set(current)
+          next.delete(editingId)
+          return next
+        })
+      }
       setPreviewData(null)
       setPreviewStatus("idle")
       setFormOpen(false)
@@ -2192,6 +2302,7 @@ export function WishList({
 
   function edit(gift: Gift) {
     setEditingId(gift.id)
+    setScreenshotFile(null)
     setFormStep("details")
     setPreviewData(null)
     setPreviewStatus("idle")
@@ -2214,12 +2325,14 @@ export function WishList({
   }
 
   const imagePreviewCandidate =
+    imageFilePreviewUrl ??
     secureImageUrl(form.image.trim()) ??
     (/^\/img\/[A-Za-z0-9_.-]+$/.test(form.image) ? form.image : null) ??
     (previewData?.image ? secureImageUrl(previewData.image) : null)
   const imagePreviewUrl =
     imagePreviewCandidate &&
     (imagePreviewCandidate.startsWith("/img/") ||
+      imagePreviewCandidate.startsWith("blob:") ||
       !isBlockedHostname(new URL(imagePreviewCandidate).hostname))
       ? imagePreviewCandidate
       : null
@@ -3414,7 +3527,7 @@ export function WishList({
                         {formStep === "link" && !editingId
                           ? "Paste a product link or shared text and we’ll look for its details."
                           : isAmazonUrl(form.url)
-                            ? "Amazon details aren’t fetched automatically. Add a name; image link and price are optional."
+                            ? "Review the Amazon details. Add a copied image link or screenshot if you’d like."
                             : "Review the details. You can change anything before saving."}
                       </SheetDescription>
                     </SheetHeader>
@@ -3551,7 +3664,7 @@ export function WishList({
                             failedImagePreview !== imagePreviewUrl ? (
                               <img
                                 alt=""
-                                className="size-24 rounded-xl bg-muted object-contain sm:size-28"
+                                className="size-24 rounded-xl bg-[#e9eef8] object-contain sm:size-28"
                                 src={imagePreviewUrl}
                                 onError={() =>
                                   setFailedImagePreview(imagePreviewUrl)
@@ -3559,8 +3672,16 @@ export function WishList({
                               />
                             ) : (
                               <span className="grid size-24 place-items-center rounded-xl bg-muted text-primary sm:size-28">
-                                <GiftIcon
-                                  aria-hidden="true"
+                                <ProductCategoryIcon
+                                  category={
+                                    form.topicCategory.startsWith("custom:")
+                                      ? "other"
+                                      : form.topicCategory ||
+                                        suggestProductCategory(
+                                          form.title,
+                                          form.store
+                                        )
+                                  }
                                   className="size-8"
                                 />
                               </span>
@@ -3585,7 +3706,7 @@ export function WishList({
                               />
                             </label>
                           </div>
-                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                          <div className="grid gap-3 rounded-2xl border border-border bg-muted/35 p-3 sm:p-4">
                             <label className="grid gap-1.5 text-sm font-semibold text-foreground">
                               Product category
                               <select
@@ -3673,98 +3794,160 @@ export function WishList({
                               </select>
                             </label>
                           </div>
-                          <label className="flex items-center gap-2 rounded-xl border border-border px-3 py-2.5 text-sm font-semibold">
-                            <input
-                              checked={form.priority === "top_pick"}
-                              className="size-4 accent-primary"
-                              onChange={(event) =>
-                                setForm({
-                                  ...form,
-                                  priority: event.target.checked
-                                    ? "top_pick"
-                                    : "normal",
-                                })
-                              }
-                              type="checkbox"
-                            />
-                            <Star
-                              aria-hidden="true"
-                              className="size-4 text-amber-500"
-                            />
-                            Top pick
-                          </label>
-                          <label className="grid gap-1.5 text-sm font-semibold text-foreground">
-                            Tags{" "}
-                            <span className="font-normal text-muted-foreground">
-                              (optional, comma-separated)
-                            </span>
-                            <Input
-                              aria-label="Item tags"
-                              className="h-12 rounded-xl bg-white px-3 text-base"
-                              placeholder="desk, stocking stuffer"
-                              value={form.tags}
-                              onChange={(event) =>
-                                setForm({ ...form, tags: event.target.value })
-                              }
-                            />
-                          </label>
-                          <label className="grid gap-1.5 text-sm font-semibold text-foreground">
-                            Store{" "}
-                            <span className="font-normal text-muted-foreground">
-                              (optional)
-                            </span>
-                            <Input
-                              aria-label="Store"
-                              className="h-12 rounded-xl bg-white px-3 text-base"
-                              maxLength={100}
-                              placeholder="Amazon, Walmart, Target…"
-                              value={form.store}
-                              onChange={(event) =>
-                                setForm({ ...form, store: event.target.value })
-                              }
-                            />
-                          </label>
-                          <label className="grid gap-1.5 text-sm font-semibold text-foreground">
-                            Note{" "}
-                            <span className="font-normal text-muted-foreground">
-                              (optional)
-                            </span>
-                            <Input
-                              aria-label="Description"
-                              className="h-12 rounded-xl bg-white px-3 text-base"
-                              placeholder="Size, color, or anything helpful"
-                              value={form.notes}
-                              onChange={(event) =>
-                                setForm({ ...form, notes: event.target.value })
-                              }
-                            />
-                          </label>
-                          <label className="grid gap-1.5 text-sm font-semibold text-foreground">
-                            Image link (paste a copied image URL){" "}
-                            <span className="font-normal text-muted-foreground">
-                              (optional)
-                            </span>
-                            <Input
-                              aria-label="Image link"
-                              className="h-11 rounded-xl bg-white px-3"
-                              maxLength={2048}
-                              placeholder="Optional image URL"
-                              type="url"
-                              value={form.image}
-                              onChange={(event) => {
-                                setForm({ ...form, image: event.target.value })
-                                setFailedImagePreview(null)
-                              }}
-                            />
-                            {imagePreviewUrl &&
-                              failedImagePreview === imagePreviewUrl && (
-                                <span className="text-xs font-normal text-destructive">
-                                  This image link could not be loaded. Check the
-                                  URL and try another image.
+                          <div className="grid gap-3 rounded-2xl border border-border bg-white/80 p-3 sm:p-4">
+                            <label className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-semibold">
+                              <input
+                                checked={form.priority === "top_pick"}
+                                className="size-4 accent-primary"
+                                onChange={(event) =>
+                                  setForm({
+                                    ...form,
+                                    priority: event.target.checked
+                                      ? "top_pick"
+                                      : "normal",
+                                  })
+                                }
+                                type="checkbox"
+                              />
+                              <Star
+                                aria-hidden="true"
+                                className="size-4 text-amber-500"
+                              />
+                              Top pick
+                            </label>
+                            <label className="grid gap-1.5 text-sm font-semibold text-foreground">
+                              Tags{" "}
+                              <span className="font-normal text-muted-foreground">
+                                (optional, comma-separated)
+                              </span>
+                              <Input
+                                aria-label="Item tags"
+                                className="h-12 rounded-xl bg-white px-3 text-base"
+                                placeholder="desk, stocking stuffer"
+                                value={form.tags}
+                                onChange={(event) =>
+                                  setForm({ ...form, tags: event.target.value })
+                                }
+                              />
+                            </label>
+                            <label className="grid gap-1.5 text-sm font-semibold text-foreground">
+                              Store{" "}
+                              <span className="font-normal text-muted-foreground">
+                                (optional)
+                              </span>
+                              <Input
+                                aria-label="Store"
+                                className="h-12 rounded-xl bg-white px-3 text-base"
+                                maxLength={100}
+                                placeholder="Amazon, Walmart, Target…"
+                                value={form.store}
+                                onChange={(event) =>
+                                  setForm({
+                                    ...form,
+                                    store: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label className="grid gap-1.5 text-sm font-semibold text-foreground">
+                              Note{" "}
+                              <span className="font-normal text-muted-foreground">
+                                (optional)
+                              </span>
+                              <Input
+                                aria-label="Description"
+                                className="h-12 rounded-xl bg-white px-3 text-base"
+                                placeholder="Size, color, or anything helpful"
+                                value={form.notes}
+                                onChange={(event) =>
+                                  setForm({
+                                    ...form,
+                                    notes: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                          </div>
+                          <div className="grid gap-3 rounded-2xl border border-border bg-muted/35 p-3 sm:p-4">
+                            <label className="grid gap-1.5 text-sm font-semibold text-foreground">
+                              Image link{" "}
+                              <span className="font-normal text-muted-foreground">
+                                (optional)
+                              </span>
+                              <Input
+                                aria-label="Image link"
+                                className="h-11 rounded-xl bg-white px-3"
+                                maxLength={2048}
+                                placeholder="Paste an image URL"
+                                type="url"
+                                value={form.image}
+                                onChange={(event) => {
+                                  setForm({
+                                    ...form,
+                                    image: event.target.value,
+                                  })
+                                  setFailedImagePreview(null)
+                                }}
+                              />
+                              {imagePreviewUrl &&
+                                failedImagePreview === imagePreviewUrl && (
+                                  <span className="text-xs font-normal text-destructive">
+                                    This image link could not be loaded. Check
+                                    the URL and try another image.
+                                  </span>
+                                )}
+                            </label>
+                            <p className="text-xs leading-5 text-muted-foreground">
+                              On the product page, right-click or long-press its
+                              photo and choose “Copy Image Link,” then paste it
+                              above. You can also upload a screenshot instead.
+                            </p>
+                            <label className="grid gap-1.5 text-sm font-semibold text-foreground">
+                              Upload a screenshot{" "}
+                              <span className="font-normal text-muted-foreground">
+                                (optional)
+                              </span>
+                              <input
+                                accept="image/png,image/jpeg,image/webp,image/gif"
+                                aria-label="Upload a screenshot"
+                                className="block w-full text-sm font-normal file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-2 file:font-semibold file:text-primary"
+                                onChange={(event) => {
+                                  const file =
+                                    event.currentTarget.files?.[0] ?? null
+                                  if (!file) {
+                                    setScreenshotFile(null)
+                                    return
+                                  }
+                                  if (
+                                    !screenshotImageTypes.some(
+                                      (type) => type.mimeType === file.type
+                                    ) ||
+                                    file.size === 0 ||
+                                    file.size >= MAX_SCREENSHOT_BYTES
+                                  ) {
+                                    event.currentTarget.value = ""
+                                    notifyError(
+                                      "Choose a PNG, JPG, WEBP, or GIF screenshot under 10 MB."
+                                    )
+                                    return
+                                  }
+                                  setScreenshotFile(file)
+                                  setFailedImagePreview(null)
+                                }}
+                                type="file"
+                              />
+                              <span className="text-xs leading-5 font-normal text-muted-foreground">
+                                A screenshot stays with the wish-list item even
+                                when you don’t have a product link.
+                              </span>
+                              {imageFile && (
+                                <span className="truncate text-xs font-normal text-muted-foreground">
+                                  {imageFile.name}
                                 </span>
                               )}
-                          </label>
-                          <div className="sticky bottom-0 flex gap-2 border-t border-border bg-background/95 pt-3 pb-1 backdrop-blur">
+                            </label>
+                          </div>
+                          <div className="sticky bottom-0 z-10 flex gap-2 border-t border-border bg-background pt-3 pb-1">
                             <Button
                               className="h-12 flex-1 rounded-full"
                               disabled={busy}
@@ -3834,19 +4017,27 @@ export function WishList({
                         onClick={() => setDetailId(gift.id)}
                         type="button"
                       >
-                        {gift.image_url ? (
+                        {gift.image_url && !failedGiftImages.has(gift.id) ? (
                           <img
                             alt=""
-                            className={`shrink-0 rounded-xl bg-muted object-contain p-2 ${viewMode === "grid" ? "h-32 w-full" : "size-16 sm:size-20"}`}
+                            className={`shrink-0 rounded-xl bg-[#e9eef8] object-contain p-2 ${viewMode === "grid" ? "h-32 w-full" : "size-16 sm:size-20"}`}
                             loading="lazy"
                             src={gift.image_url}
+                            onError={() =>
+                              setFailedGiftImages((current) =>
+                                new Set(current).add(gift.id)
+                              )
+                            }
                           />
                         ) : (
                           <span
                             aria-hidden="true"
                             className={`grid shrink-0 place-items-center rounded-xl text-white ${viewMode === "grid" ? `h-32 w-full ${index % 2 === 0 ? "bg-[#315db8]" : "bg-[#8da7ad]"}` : `size-16 sm:size-20 ${index % 2 === 0 ? "bg-[#315db8]" : "bg-[#8da7ad]"}`}`}
                           >
-                            <GiftIcon className="size-7 sm:size-8" />
+                            <ProductCategoryIcon
+                              category={productCategoryValue(gift)}
+                              className="size-7 sm:size-8"
+                            />
                           </span>
                         )}
                         <span
@@ -4186,18 +4377,27 @@ export function WishList({
                     </SheetDescription>
                   </SheetHeader>
                   <div className="space-y-4 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-sm sm:px-7">
-                    {detailGift.image_url ? (
+                    {detailGift.image_url &&
+                    !failedGiftImages.has(detailGift.id) ? (
                       <img
                         alt=""
-                        className="max-h-64 w-full rounded-2xl bg-white object-contain p-3"
+                        className="max-h-64 w-full rounded-2xl bg-[#e9eef8] object-contain p-3"
                         src={detailGift.image_url}
+                        onError={() =>
+                          setFailedGiftImages((current) =>
+                            new Set(current).add(detailGift.id)
+                          )
+                        }
                       />
                     ) : (
                       <span
                         aria-hidden="true"
                         className="grid h-40 w-full place-items-center rounded-2xl bg-muted text-primary"
                       >
-                        <GiftIcon className="size-12" />
+                        <ProductCategoryIcon
+                          category={productCategoryValue(detailGift)}
+                          className="size-12"
+                        />
                       </span>
                     )}
                     <p className="text-lg font-semibold">
