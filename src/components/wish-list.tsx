@@ -1199,27 +1199,111 @@ export function WishList({
       notifyError("Enter a product link that starts with http:// or https://.")
       return
     }
-    let url: string = productUrl
+    const url: string = productUrl
     setBusy(true)
     try {
-      if (isAmazonShortUrl(url)) {
-        url = await resolveAmazonShortLink(client, url)
-      }
       if (isAmazonUrl(url)) {
-        const amazonLink = canonicalizeAmazonUrl(url)
-        url = amazonLink?.canonicalUrl ?? url
+        let product: {
+          name: string | null
+          price: number | null
+          currency: string | null
+          imageUrl: string | null
+          images: string[]
+          description: string | null
+          asin: string | null
+          method: string
+        } | null = null
+        let lookupFailed = false
+        try {
+          const { data, error } = await client.functions.invoke(
+            "get-amazon-product",
+            { body: { url } }
+          )
+          if (error) {
+            lookupFailed = true
+            console.error("Amazon product lookup failed:", error)
+          } else if (data && typeof data === "object") {
+            const result = data as Record<string, unknown>
+            product = {
+              name: typeof result.name === "string" ? result.name : null,
+              price:
+                typeof result.price === "number" &&
+                Number.isFinite(result.price) &&
+                result.price >= 0
+                  ? result.price
+                  : null,
+              currency:
+                typeof result.currency === "string" ? result.currency : null,
+              imageUrl:
+                typeof result.imageUrl === "string" ? result.imageUrl : null,
+              images: Array.isArray(result.images)
+                ? result.images.filter(
+                    (image): image is string => typeof image === "string"
+                  )
+                : [],
+              description:
+                typeof result.description === "string"
+                  ? result.description
+                  : null,
+              asin: typeof result.asin === "string" ? result.asin : null,
+              method:
+                typeof result.method === "string"
+                  ? result.method
+                  : "manual_needed",
+            }
+          }
+        } catch (error) {
+          lookupFailed = true
+          console.error("Amazon product lookup failed:", error)
+        }
+
+        const image = product?.imageUrl
+          ? secureImageUrl(product.imageUrl)
+          : null
+        const preview: LinkPreview = {
+          title: product?.name ?? null,
+          image,
+          description: product?.description ?? null,
+          price: product?.price ?? null,
+        }
+        const manualNeeded =
+          lookupFailed || !product || product.method === "manual_needed"
         setForm((current) => ({
           ...current,
           url,
-          title: current.title.trim() || sharedText?.title || "",
+          title:
+            current.title.trim() ||
+            sharedText?.title ||
+            (manualNeeded ? "" : product?.name) ||
+            "",
           store: "Amazon",
+          price:
+            !manualNeeded &&
+            product?.price !== null &&
+            product?.price !== undefined
+              ? product.price.toString()
+              : current.price,
+          image: image ?? current.image,
+          notes: manualNeeded
+            ? current.notes
+            : (product?.description ?? current.notes),
         }))
-        setPreviewData(null)
-        setPreviewStatus("unavailable")
-        setFormStep("details")
-        notifyInfo(
-          "Amazon product details aren’t fetched automatically. Add a name; paste an image link and price if you’d like."
+        setPreviewData(manualNeeded ? null : preview)
+        setPreviewStatus(
+          !manualNeeded &&
+            (preview.title ||
+              preview.image ||
+              preview.description ||
+              preview.price !== null)
+            ? "found"
+            : "unavailable"
         )
+        setFormStep("details")
+        if (manualNeeded) {
+          notifyInfo(
+            "Amazon details aren’t available right now. Enter them manually and paste a copied image URL into the Image link field if you have one."
+          )
+        }
         return
       }
 
@@ -3656,7 +3740,7 @@ export function WishList({
                             />
                           </label>
                           <label className="grid gap-1.5 text-sm font-semibold text-foreground">
-                            Image link{" "}
+                            Image link (paste a copied image URL){" "}
                             <span className="font-normal text-muted-foreground">
                               (optional)
                             </span>
