@@ -54,8 +54,8 @@ select set_config(
   true
 );
 select public.set_family_invite_delegate(
-  '00000000-0000-0000-0000-000000000611',
-  '00000000-0000-0000-0000-000000000602'
+  '00000000-0000-0000-0000-000000000611'::uuid,
+  '00000000-0000-0000-0000-000000000602'::uuid
 );
 
 do $$
@@ -68,7 +68,9 @@ begin
   ) <> 1 then
     raise exception 'A family must have at most one invite delegate.';
   end if;
-  if not public.can_manage_family_invites('00000000-0000-0000-0000-000000000611') then
+  if not public.can_manage_family_invites(
+    '00000000-0000-0000-0000-000000000611'::uuid
+  ) then
     raise exception 'The assigned delegate cannot manage family invites.';
   end if;
 end;
@@ -90,8 +92,8 @@ begin
 
   begin
     perform public.set_family_invite_delegate(
-      '00000000-0000-0000-0000-000000000611',
-      '00000000-0000-0000-0000-000000000603'
+      '00000000-0000-0000-0000-000000000611'::uuid,
+      '00000000-0000-0000-0000-000000000603'::uuid
     );
   exception when others then
     get stacked diagnostics v_error = message_text;
@@ -108,8 +110,8 @@ select set_config(
   true
 );
 select public.set_family_invite_delegate(
-  '00000000-0000-0000-0000-000000000611',
-  '00000000-0000-0000-0000-000000000603'
+  '00000000-0000-0000-0000-000000000611'::uuid,
+  '00000000-0000-0000-0000-000000000603'::uuid
 );
 
 select set_config(
@@ -135,7 +137,9 @@ begin
   if (select count(*) from public.family_invite_secrets) <> 1 then
     raise exception 'The newly assigned delegate cannot read the family invite.';
   end if;
-  if public.can_manage_family_invites('00000000-0000-0000-0000-000000000612') then
+  if public.can_manage_family_invites(
+    '00000000-0000-0000-0000-000000000612'::uuid
+  ) then
     raise exception 'A delegate can manage invitations for an unrelated tree.';
   end if;
 end;
