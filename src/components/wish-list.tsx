@@ -2448,6 +2448,15 @@ export function WishList({
               </div>
             )}
           </div>
+          {canEditList && (
+            <Button
+              className="h-12 w-full rounded-full text-base sm:hidden"
+              onClick={() => openNewGift()}
+              type="button"
+            >
+              <Plus aria-hidden="true" /> Add item
+            </Button>
+          )}
           {ownerLists.length > 1 && (
             <div className="flex items-center gap-2">
               <div
@@ -4198,15 +4207,6 @@ export function WishList({
                 )}
               </div>
             </>
-          )}
-          {activeContentTab === "wishlist" && canEditList && (
-            <Button
-              className="fixed right-20 bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-30 h-14 rounded-full text-base shadow-lg sm:hidden"
-              onClick={() => openNewGift()}
-              type="button"
-            >
-              <Plus aria-hidden="true" /> Add item
-            </Button>
           )}
           {canEditList && (
             <Sheet
